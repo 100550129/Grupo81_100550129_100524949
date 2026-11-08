@@ -1,0 +1,48 @@
+"""Registro de auditoría encadenado con HMAC-SHA256.
+
+Cada entrada incluye el MAC de la anterior: modificar, borrar o reordenar una entrada
+intermedia rompe la cadena y `verify()` lo detecta. Nunca se registran secretos.
+"""
+import json
+import time
+
+from . import cifrado as cc
+
+GENESIS = "0" * 64
+
+
+class AuditLog:
+    def __init__(self, store):
+        self.store = store
+
+    def _key(self) -> bytes:
+        return self.store.read_bytes(self.store.logkey_path)
+
+    def _lines(self):
+        try:
+            with open(self.store.log_path, "r", encoding="utf-8") as fh:
+                return [ln for ln in fh.read().splitlines() if ln.strip()]
+        except FileNotFoundError:
+            return []
+
+    def append(self, event: str, detail: dict = None):
+        lines = self._lines()
+        prev = json.loads(lines[-1])["mac"] if lines else GENESIS
+        entry = {"ts": int(time.time()), "event": event, "detail": detail or {}, "prev": prev}
+        entry["mac"] = cc.hmac_tag(self._key(), cc.canon(entry))
+        with open(self.store.log_path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(entry, sort_keys=True) + "\n")
+
+    def verify(self):
+        """Devuelve (True, nº entradas) o (False, nº de la primera entrada corrupta)."""
+        key, prev = self._key(), GENESIS
+        for i, line in enumerate(self._lines(), 1):
+            try:
+                entry = json.loads(line)
+                mac = entry.pop("mac")
+            except (ValueError, KeyError):
+                return False, i
+            if entry.get("prev") != prev or not cc.hmac_ok(key, cc.canon(entry), mac):
+                return False, i
+            prev = mac
+        return True, len(self._lines())
