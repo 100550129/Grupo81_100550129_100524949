@@ -1,5 +1,7 @@
-"""Prueba del menú interactivo con entradas simuladas."""
+# Prueba del menú interactivo con entradas simuladas
 import re
+import contextlib
+import io
 import shutil
 import sys
 import tempfile
@@ -7,54 +9,54 @@ import unittest
 from collections import deque
 from pathlib import Path
 
-# Permite importar el paquete buzon desde la carpeta superior
+# permite importar el paquete buzon desde la carpeta superior
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from buzon.menu import Menu
 from buzon.logica import Buzon
 
-# Frase del sistema y contraseña de los usuarios de prueba
+# frase del sistema y contraseña de los usuarios de prueba
 SYS, PW = "frase-de-paso-del-sistema", "clave-larga-segura-1234"
 
 
 class TestMenu(unittest.TestCase):
-    # Pruebas del menú: las respuestas del usuario se simulan con listas
+    # pruebas del menú, las respuestas del usuario se simulan con listas
     def setUp(self):
-        # Directorio temporal y cambio de carpeta actual
+        # directorio temporal y cambio de carpeta actual
         self.dir = tempfile.mkdtemp()
         self.cwd = Path.cwd()
         import os
         os.chdir(self.dir)  # los recibos se guardan en el directorio actual
 
     def tearDown(self):
-        # Vuelve a la carpeta original y borra el directorio temporal
+        # vuelve a la carpeta original y borra el directorio temporal
         import os
         os.chdir(self.cwd)
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def run_menu(self, answers, secrets_in):
-        # Ejecuta el menú con respuestas simuladas y devuelve (código de salida, texto mostrado)
-        # answers: lo que se escribe | secrets_in: contraseñas y frases (entrada oculta)
-        out, ans, sec = [], deque(answers), deque(secrets_in)
+        # ejecuta el menú con respuestas simuladas y retorna
+        buf, ans, sec = io.StringIO(), deque(answers), deque(secrets_in)
 
         def ask(_prompt):
-            # Cada pregunta toma la siguiente respuesta; si es una función, se llama con la salida
+            # cada pregunta toma la siguiente respuesta; si es una función, se llama con la salida
             item = ans.popleft()
-            return item(out) if callable(item) else item
+            return item(buf.getvalue()) if callable(item) else item
 
-        menu = Menu(Buzon(Path(self.dir) / "data"), ask=ask, ask_secret=lambda _p: sec.popleft(), out=out.append)
-        code = menu.run()
-        return code, "\n".join(out)
+        menu = Menu(Buzon(Path(self.dir) / "data"), ask=ask, ask_secret=lambda _p: sec.popleft())
+        with contextlib.redirect_stdout(buf):  # captura todo lo que el menú muestra con print
+            code = menu.run()
+        return code, buf.getvalue()
 
     def test_flujo_completo_por_menu(self):
-        # Recorre todo el menú: registrar, denunciar, iniciar sesión, responder y consultar
+        # recorre todo el menú: registrar, denunciar, iniciar sesión, responder y consultar
         def tracking_code(out):
-            # Extrae de la salida el código de seguimiento que mostró el menú
-            return re.search(r"SEGUIMIENTO[^:]*: ([A-Z2-7-]+)", "\n".join(out)).group(1)
+            # extrae de la salida el código de seguimiento que mostró el menú
+            return re.search(r"SEGUIMIENTO[^:]*: ([A-Z2-7-]+)", out).group(1)
         code, text = self.run_menu(
             ["1", "juan", "n",            # registrar usuario sin segundo factor
              "3", "Hay fraude en compras",  # enviar denuncia
-             "2", "juan", "",               # iniciar sesión
+             "2", "juan",               # iniciar sesión
              "1", "2", "1", "3", "1", "Recibido", "0",  # ver, leer, responder, cerrar sesión
              "4", tracking_code,            # el denunciante consulta
              "6", "0"],                     # verificar log y salir
@@ -66,10 +68,10 @@ class TestMenu(unittest.TestCase):
         self.assertIn("ÍNTEGRO", text)
 
     def test_errores_no_cierran_el_menu(self):
-        # Entradas inválidas muestran un error pero el menú sigue funcionando
+        # entradas inválidas muestran un error pero el menú sigue funcionando
         code, text = self.run_menu(
-            ["1", "Juan", "juan", "n",   # usuario inválido (mayúscula) y se vuelve a pedir
-             "2", "nadie", "",   # login: usuario inexistente y se cancela
+            ["1", "Juan", "juan", "n",   # usuario inválido y se vuelve a pedir
+             "2", "nadie", "",   # usuario inexistente y se cancela
              "4", "no-es-codigo",
              "9", "0"],
             [SYS, SYS, PW, PW, PW])
@@ -81,10 +83,10 @@ class TestMenu(unittest.TestCase):
 
 
     def test_registro_repite_hasta_ser_valido(self):
-        # El registro vuelve a pedir usuario y contraseña hasta que sean válidos
+        # el registro vuelve a pedir usuario y contraseña hasta que sean válidos
         code, text = self.run_menu(
             ["1", "Ana", "ana", "n", "0"],
-            [SYS, SYS, "corta", PW, "otra-distinta-123", PW, PW])  # débil -> no coincide -> correcta
+            [SYS, SYS, "corta", PW, "otra-distinta-123", PW, PW])  
         self.assertEqual(code, 0)
         self.assertIn("usuario inválido", text)
         self.assertIn("contraseña débil", text)
@@ -92,7 +94,7 @@ class TestMenu(unittest.TestCase):
         self.assertIn("Usuario 'ana' creado", text)
 
     def test_login_repite_contrasena_hasta_acertar(self):
-        # Con una contraseña incorrecta, el login la vuelve a pedir
+        # con una contraseña incorrecta, el login la vuelve a pedir
         code, text = self.run_menu(
             ["1", "juan", "n", "2", "juan", "0", "0"],
             [SYS, SYS, PW, PW, "mala-clave-123", PW])
@@ -108,13 +110,13 @@ class TestMenu(unittest.TestCase):
         self.assertNotIn("Sesión iniciada", text)
 
     def test_registro_cancelado(self):
-        # Pulsar Enter sin escribir usuario cancela el registro
+        # pulsar Enter sin escribir usuario cancela el registro
         code, text = self.run_menu(["1", "", "0"], [SYS, SYS])
         self.assertIn("Registro cancelado", text)
 
 
     def test_verificar_recibo_eligiendo_por_numero(self):
-        # Verifica un recibo eligiéndolo por número; un número fuera de rango da error
+        # verifica un recibo eligiéndolo por número
         code, text = self.run_menu(
             ["1", "juan", "n", "3", "texto de prueba", "5", "1", "5", "9", "0"],
             [SYS, SYS, PW, PW])
@@ -123,7 +125,7 @@ class TestMenu(unittest.TestCase):
         self.assertIn("número no válido", text)
 
     def test_verificar_recibo_sin_recibos(self):
-        # Sin recibos guardados, avisa en vez de fallar
+        # sin recibos guardados, avisa en vez de fallar
         code, text = self.run_menu(["5", "0"], [SYS, SYS])
         self.assertIn("no hay recibos", text)
 
