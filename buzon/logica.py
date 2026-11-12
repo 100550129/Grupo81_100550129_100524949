@@ -38,16 +38,14 @@ class Buzon:
     # ---- sistema ----
 
     def init(self, passphrase: str):
-        # primera vez: clave de firma, clave del log y carpetas base
+        # inicia el sistema por primera vez creando las carpetas, la clave del registro y el par de claves de firma protegido
         if self.store.system_path.exists():
             raise BuzonError("el sistema ya está inicializado")
         if len(passphrase) < 12:
             raise BuzonError("la frase de paso del sistema debe tener al menos 12 caracteres")
         self.store.init_dirs()
         priv, pub = cc.gen_ed25519()
-        # clave aleatoria para el HMAC del registro
         self.store.create_bytes(self.store.logkey_path, secrets.token_bytes(32))
-        # la privada de firma se guarda cifrada con la frase de paso
         self.store.write_json(self.store.system_path, {
             "v": 1, "sign_pub": cc.b64e(pub),
             "sign_priv": cc.protect_bytes(priv, passphrase, b"system-sign")})
@@ -61,7 +59,7 @@ class Buzon:
         return s
 
     def unlock_system(self, passphrase: str) -> bytes:
-        # saca la privada de firma del sistema, si la frase falla, BuzonError
+        # descifra y devuelve la clave privada de firma del sistema usando la frase de paso
         try:
             return cc.unprotect_bytes(self._system()["sign_priv"], passphrase, b"system-sign")
         except cc.CryptoError as exc:
@@ -70,7 +68,8 @@ class Buzon:
     # ---- denunciante ----
 
     def submit(self, text: str, passphrase: str):
-        # crea la denuncia, la cifra para cada miembro y devuelve código y recibo
+        # crea una denuncia cifrada para todos los miembros registrados y devuelve el código de seguimiento y el recibo firmado.
+        text = _check_text(text)
         text = _check_text(text)
         sys_priv = self.unlock_system(passphrase)
         members = self.auth.members_public()
@@ -102,21 +101,19 @@ class Buzon:
         return cc.format_code(code), receipt
 
     def verify_receipt(self, receipt: dict) -> bool:
-        # mira la firma del recibo y, si la denuncia está, que el hash siga cuadrando
+        # mira la firma del recibo y si la denuncia está, que el hash siga cuadrando
         try:
             msg = cc.canon({k: receipt[k] for k in ("id", "created", "hash")})
             ok = cc.verify_signature(cc.b64d(self._system()["sign_pub"]), msg, cc.b64d(receipt["sig"]))
         except (KeyError, ValueError, TypeError):
             return False
-        # busca la denuncia solo si la firma es buena y el id tiene forma de id
         report = self._load(receipt.get("id", "")) if ok and ID_RE.match(str(receipt.get("id", ""))) else None
         if ok and report is not None:
             ok = cc.sha256_hex(cc.canon(report["body"])) == receipt["hash"]
         return ok
 
     def check(self, code_text: str):
-        # el denunciante consulta las respuestas con su código
-        # se localiza la denuncia comparando el tracking_id derivado del código
+        # busca la denuncia mediante el código de seguimiento, verifica la firma de cada respuesta y las devuelve descifradas
         code = cc.parse_code(code_text)
         tid = cc.tracking_id(code)
         report = next((r for r in self._all() if hmac.compare_digest(r["tracking_id"], tid)), None)
@@ -129,7 +126,6 @@ class Buzon:
             if rep.get("seq") != i or rep.get("author") not in pubs:
                 raise cc.CryptoError(f"respuesta {i} inválida: repetida, reordenada o autor desconocido")
             text = cc.aead_decrypt(rkey, rep["body"], aad)
-            # hay que comprobar además que firmó quien dice el campo autor
             if not cc.verify_signature(pubs[rep["author"]]["sign_pub"], self._reply_msg(report["id"], rep),
                                        cc.b64d(rep["sig"])):
                 raise cc.CryptoError(f"respuesta {i} inválida: firma incorrecta")
@@ -143,7 +139,7 @@ class Buzon:
         return [(r["id"], r["created"], len(r["replies"])) for r in sorted(self._all(), key=lambda r: r["created"])]
 
     def read_report(self, member: Member, rid: str) -> str:
-        # un miembro descifra una denuncia. si no está en los wraps, no puede
+        # un miembro descifra una denuncia
         report = self._need(rid)
         if member.username not in report["wraps"]:
             raise BuzonError("no tienes acceso a esta denuncia")
@@ -190,20 +186,20 @@ class Buzon:
                          "hash": cc.sha256_hex(cc.canon(rep["body"]))})
 
     def _load(self, rid: str):
-        # carga una denuncia, None si no hay fichero
+        # carga una denuncia devuelve None si no hay fichero
         if not ID_RE.match(rid or ""): 
             raise BuzonError("identificador de denuncia inválido")
         return self.store.read_json(self.store.reports / f"{rid}.json")
 
     def _need(self, rid: str) -> dict:
-        # carga una denuncia, None si no hay fichero, falla si no existe
+        # carga una denuncia devuelve None si no hay fichero, falla si no existe
         report = self._load(rid)
         if report is None:
             raise BuzonError("la denuncia no existe")
         return report
 
     def _all(self):
-        # todas las denuncias del directorio
+        # carga y devuelve una lista con todas las denuncias guardadas en la carpeta de reportes
         if not self.store.reports.exists():
             return []
         return [self.store.read_json(p) for p in self.store.reports.glob("*.json")]

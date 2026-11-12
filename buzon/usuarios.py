@@ -33,7 +33,7 @@ class AccountLockedError(AuthError):
 
 @dataclass
 class Member:
-    # lo que se guarda en memoria mientras dura la sesion
+    # guarda en memoria el usuario y sus claves privadas desencriptadas durante la sesión
     username: str
     enc_priv: bytes    # x25519, abre las denuncias
     sign_priv: bytes   # ed25519, firma las respuestas
@@ -42,10 +42,11 @@ class Member:
 class AuthService:
 
     def __init__(self, store, log):
+        # guarda las referencias al almacenamiento de archivos y al registro de auditoría
         self.store, self.log = store, log
 
     def _users(self) -> dict:
-        # si users.json no esta, es que no hay nadie registrado
+        # carga y devuelve el diccionario de usuarios registrados o uno vacío si aún no existe el archivo.
         return self.store.read_json(self.store.users_path, {})
 
     def members_public(self) -> dict:
@@ -54,6 +55,7 @@ class AuthService:
                 for name, u in self._users().items()}
 
     def user_exists(self, username: str) -> bool:
+        # comprueba si el nombre de usuario ya está registrado en el sistema
         return username in self._users()
 
     def has_totp(self, username: str) -> bool:
@@ -62,6 +64,7 @@ class AuthService:
         return bool(u and u.get("totp") is not None)
 
     def check_username(self, username: str):
+        # valida que el nombre de usuario cumpla el formato permitido y que no esté repetido
         if not USER_RE.match(username or ""):
             raise BuzonError("usuario inválido (3-32 caracteres: solo minúsculas, números y _)")
         if username in self._users():
@@ -73,7 +76,7 @@ class AuthService:
             raise BuzonError(f"contraseña débil: mínimo {MIN_PASSWORD} caracteres y sin el nombre de usuario")
 
     def register(self, username: str, password: str, use_totp: bool = True):
-        # la clave TOTP solo se retorna durante el registro, posteriormente permanece cifrada
+        # registra un nuevo miembro, crea sus claves de cifrado y firma protegidas con su contraseña y devuelve la clave TOTP.
         self.check_username(username)
         self.check_password(username, password)
         users = self._users()
@@ -99,7 +102,7 @@ class AuthService:
         return b32encode(otp_secret).decode() if use_totp else None
 
     def authenticate(self, username: str, password: str, otp: str, now: float = None) -> Member:
-        # now es parametro para poder probarlo sin esperar 90 segundos
+        # Comprueba si el usuario existe y si no tiene la cuenta bloqueada antes de validar su contraseña y código temporal
         now = int(time.time() if now is None else now)
         users = self._users()
         u = users.get(username)

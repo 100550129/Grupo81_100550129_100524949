@@ -46,6 +46,7 @@ def canon(obj) -> bytes:
 
 
 def sha256_hex(data: bytes) -> str:
+    # devuelve el resumen SHA-256 de los datos en formato texto
     return hashlib.sha256(data).hexdigest()
 
 
@@ -57,19 +58,20 @@ def _hkdf(ikm: bytes, info: bytes) -> bytes:
 # ---- contraseñas ----
 
 def derive_key(password: str, salt: bytes) -> bytes:
+    # genera una clave de 32 bytes a partir de la contraseña y la sal.
     return Scrypt(salt=salt, length=32, n=SCRYPT_N, r=SCRYPT_R, p=SCRYPT_P).derive(password.encode())
 
 
 def hash_password(password: str) -> dict:
-    # sal nueva en cada registro, los parámetros se guardan por si cambian algún día
+    # sal nueva en cada registro
     salt = os.urandom(16)
     return {"alg": "scrypt", "n": SCRYPT_N, "r": SCRYPT_R, "p": SCRYPT_P,
             "salt": b64e(salt), "hash": b64e(derive_key(password, salt))}
 
 
 def verify_password(password: str, rec: dict) -> bool:
+    # comprueba si la contraseña coincide con los datos guardados en el registro.
     try:
-        # leo n, r, p del propio registro, no las constantes de arriba
         kdf = Scrypt(salt=b64d(rec["salt"]), length=32, n=rec["n"], r=rec["r"], p=rec["p"])
         kdf.verify(password.encode(), b64d(rec["hash"]))  # verify compara sin filtrar tiempo
         return True
@@ -86,16 +88,15 @@ def aead_encrypt(key: bytes, plaintext: bytes, aad: bytes) -> dict:
 
 
 def aead_decrypt(key: bytes, blob: dict, aad: bytes) -> bytes:
+    # descifra los datos con AES-GCM y lanza un error si la clave falla o han sido manipulados
     try:
         return AESGCM(key).decrypt(b64d(blob["nonce"]), b64d(blob["ct"]), aad)
     except (InvalidTag, KeyError, ValueError, TypeError) as exc:
-        # fallo de autenticación AEAD, indica manipulación de datos (cifrado/AAD) o clave errónea
         raise CryptoError("autenticación AEAD fallida: datos manipulados o clave incorrecta") from exc
 
 
 def protect_bytes(secret: bytes, password: str, aad: bytes) -> dict:
-    # para guardar claves privadas y el secreto totp en disco.
-    # la sal va con el blob porque hace falta para volver a derivar la clave
+    # cifra datos sensibles con una contraseña y guarda la sal junto al resultado para poder descifrarlos después
     salt = os.urandom(16)
     blob = aead_encrypt(derive_key(password, salt), secret, aad)
     blob["salt"] = b64e(salt)
@@ -103,6 +104,7 @@ def protect_bytes(secret: bytes, password: str, aad: bytes) -> dict:
 
 
 def unprotect_bytes(blob: dict, password: str, aad: bytes) -> bytes:
+    # recupera la clave a partir de la contraseña y la sal guardada para descifrar los datos protegidos
     try:
         key = derive_key(password, b64d(blob["salt"]))
     except (KeyError, ValueError, TypeError) as exc:
@@ -120,6 +122,7 @@ def gen_x25519():
 
 
 def gen_ed25519():
+    # crea y devuelve un par de claves privada y publica
     k = x25519 and ed25519.Ed25519PrivateKey.generate()
     return (k.private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption()),
             k.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw))
@@ -127,20 +130,20 @@ def gen_ed25519():
 
 def wrap_key(recipient_pub: bytes, secret: bytes, aad: bytes) -> dict:
     try:
-        # clave efímera, se genera y se tira, solo vive aquí dentro
+        # cifra una clave para un destinatario usando una clave temporal y añade la clave pública necesaria para abrirlo
         eph = x25519.X25519PrivateKey.generate()
         eph_pub = eph.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
         shared = eph.exchange(x25519.X25519PublicKey.from_public_bytes(recipient_pub))
     except ValueError as exc:
         raise CryptoError("clave pública inválida") from exc
-    # meto las dos públicas en info para que nadie más saque esta clave
     key = _hkdf(shared, b"buzon/v1/wrap|" + eph_pub + recipient_pub)
     blob = aead_encrypt(key, secret, aad)
-    blob["eph"] = b64e(eph_pub)  # el destinatario tiene que ver la pública efímera para recrear el secreto
+    blob["eph"] = b64e(eph_pub)  
     return blob
 
 
 def unwrap_key(priv: bytes, blob: dict, aad: bytes) -> bytes:
+    # descifra una clave usando la clave privada y la clave pública temporal
     try:
         me = x25519.X25519PrivateKey.from_private_bytes(priv)
         my_pub = me.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
@@ -148,17 +151,17 @@ def unwrap_key(priv: bytes, blob: dict, aad: bytes) -> bytes:
         shared = me.exchange(x25519.X25519PublicKey.from_public_bytes(eph_pub))
     except (ValueError, KeyError, TypeError) as exc:
         raise CryptoError("clave envuelta inválida") from exc
-    # el info tiene que quedar byte a byte igual que en wrap_key
     return aead_decrypt(_hkdf(shared, b"buzon/v1/wrap|" + eph_pub + my_pub), blob, aad)
 
 
 def sign(priv: bytes, message: bytes) -> bytes:
+    # firma digitalmente un mensaje usando una clave privada
     return ed25519.Ed25519PrivateKey.from_private_bytes(priv).sign(message)
 
 
 def verify_signature(pub: bytes, message: bytes, signature: bytes) -> bool:
+    # comprueba si una firma Ed25519 es válida para un mensaje usando la clave pública
     try:
-        # este verify no devuelve nada, o lanza o está bien, por eso el bool
         ed25519.Ed25519PublicKey.from_public_bytes(pub).verify(signature, message)
         return True
     except (InvalidSignature, ValueError):
@@ -168,11 +171,12 @@ def verify_signature(pub: bytes, message: bytes, signature: bytes) -> bool:
 # ---- código de seguimiento ----
 
 def new_tracking_code() -> bytes:
-    return secrets.token_bytes(16)  # 128 bits
+    # eenera un código de seguimiento aleatorio de 16 bytes
+    return secrets.token_bytes(16)  
 
 
 def format_code(code: bytes) -> str:
-    # base32 sin relleno y en grupos de 4
+    # convierte el código a texto legibile en Base32 separadolo en bloques de 4 caracteres
     text = base64.b32encode(code).decode().rstrip("=")
     return "-".join(text[i:i + 4] for i in range(0, len(text), 4))
 
@@ -190,30 +194,32 @@ def parse_code(text: str) -> bytes:
 
 
 def tracking_id(code: bytes) -> str:
-    # identificador público, con 128 bits de entropía en el código, el hash no se puede invertir
+    # calcula el identificador público en texto a partir del código de seguimiento.
     return sha256_hex(b"buzon/v1/track" + code)
 
 
 def reply_key(code: bytes) -> bytes:
+    # deriva una clave simétrica a partir del código para proteger las respuestas
     return _hkdf(code, b"buzon/v1/reply")
 
 
 # ---- hmac ----
 
 def hmac_tag(key: bytes, message: bytes) -> str:
+    # genera un código de autenticación HMAC-SHA256 para un mensaje.
     return hmac.new(key, message, hashlib.sha256).hexdigest()
 
 
 def hmac_ok(key: bytes, message: bytes, tag_hex: str) -> bool:
-    # compare_digest en vez de ==, por el tiempo de comparación
+    # comprueba de forma segura si el código HMAC coincide con el del mensaje
     return hmac.compare_digest(hmac_tag(key, message), tag_hex)
 
 
 # ---- totp ----
 
 def _hotp(secret: bytes, counter: int) -> str:
+    # genera un código numérico de 6 dígitos a partir de una clave y un contador 
     digest = hmac.new(secret, struct.pack(">Q", counter), hashlib.sha1).digest()
-    # dynamic truncation de rfc 4226, la última mitad del byte final dice dónde cortar
     off = digest[-1] & 0x0F
     num = (struct.unpack(">I", digest[off:off + 4])[0] & 0x7FFFFFFF) % 10 ** 6
     return f"{num:06d}"
@@ -223,16 +229,15 @@ TOTP_PASO = 90  # 1 minuto y medio por código
 
 
 def totp_now(secret: bytes, now: float = None, paso: int = TOTP_PASO) -> str:
+    # calcula el código temporal TOTP actual dividiendo el tiempo en intervalos de 90 segundos.
     return _hotp(secret, int((time.time() if now is None else now) // paso))
 
 
 def verify_totp(secret: bytes, code: str, now: float = None, window: int = 0, paso: int = TOTP_PASO):
-    # retorna el contador validado o None.
-    # se devuelve el contador y no solo True para poder marcarlo como usado
+    # comprueba si el código TOTP es válido en el intervalo actual  y devuelve el contador
     base = int((time.time() if now is None else now) // paso)
     found = None
     for c in range(base - window, base + window + 1):
-        # recorre la ventana entera
         if hmac.compare_digest(_hotp(secret, c), str(code)):
             found = c
     return found

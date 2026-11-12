@@ -48,7 +48,7 @@ class Base(unittest.TestCase):
         return Path(self.dir) / "reports" / f"{rid}.json"
 
     def edit_report(self, rid, fn):
-        # modifica el JSON de una denuncia en disco (
+        # modifica el JSON de una denuncia en disco 
         p = self.report_path(rid)
         data = json.loads(p.read_text())
         fn(data)
@@ -301,13 +301,13 @@ class NegativasSeguimiento(Base):
     def test_autor_falsificado(self):
         # cambiar el autor de una respuesta rompe la firma
         def tamper(d):
-            d["replies"][0]["author"] = "beto"  # firmada por ana, atribuida a beto
+            d["replies"][0]["author"] = "beto"  
         self.edit_report(self.rid, tamper)
         with self.assertRaises(cc.CryptoError):
             self.app.check(self.code)
 
     def test_respuesta_eliminada_intermedia(self):
-        # borrar la primera respuesta se detecta (la segunda queda con otro número)
+        # borrar la primera respuesta se detecta 
         self.edit_report(self.rid, lambda d: d["replies"].pop(0))
         with self.assertRaises(cc.CryptoError):
             self.app.check(self.code)

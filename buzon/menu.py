@@ -36,9 +36,9 @@ class Menu:
         self.ask = ask
         self.ask_secret = ask_secret
         self.out = print
-        # frase del sistema, en memoria mientras dure el programa
+        # frase del sistema, esta en memoria mientras dure el programa
         self.passphrase = None
-        # miembro con sesión iniciada, o None si no la hay
+        # miembro con sesión iniciada, None si no hay
         self.member = None
 
     # abre el sistema, lo crea si es la primera vez, si no pide la frase
@@ -159,7 +159,7 @@ class Menu:
                 break
             self.out("El usuario no existe.")
 
-        # después la contraseña y, si lo tiene, el código del móvil
+        # después la contraseña y si tiene, el código del móvil
         while True:
             pw = self.ask_secret("Contraseña: ")
             if self.app.auth.has_totp(user):
@@ -180,7 +180,7 @@ class Menu:
         try:
             self._session()
         finally:
-            # al cerrar se quita la referencia y las claves dejan de estar accesibles
+            # al cerrar se quita la referencia y las claves dejan de ser accesibles
             self.member = None
 
     # menú que se muestra dentro de una sesión iniciada
@@ -225,7 +225,7 @@ class Menu:
         self.out(f"Respuesta #{seq} guardada (cifrada y firmada).")
 
     def submit(self):
-        # denuncia anónima. el recibo firmado se guarda en la carpeta recibos/
+        # pide el texto de la denuncia al usuario, la envía para registrarla y guarda el recibo firmado en la carpeta recibos/.
         text = self.ask("Escribe tu denuncia: ")
         code, receipt = self.app.submit(text, self.passphrase)
         Path("recibos").mkdir(exist_ok=True)
@@ -237,7 +237,7 @@ class Menu:
         self.out("[debug] AES-256-GCM (nonce 96 bits) | X25519 + HKDF-SHA256 | recibo firmado Ed25519")
 
     def check(self):
-        # respuestas de una denuncia, usando el código de seguimiento
+        # pide el código de seguimiento al usuario y muestra por pantalla las respuestas descifradas de su denuncia.
         replies = self.app.check(self.ask("Tu código de seguimiento: "))
         if not replies:
             self.out("Tu denuncia está registrada. Aún no hay respuestas.")
@@ -245,7 +245,7 @@ class Menu:
             self.out(f" [{r['seq']}] {r['author']}: {r['text']}   (cifrado y firma verificados)")
 
     def verify_receipt(self):
-        # se listan los recibos guardados y se verifica el que se elija
+        # muestra la lista de recibos guardados, pide al usuario elegir uno y comprueba si su firma digital es válida
         files = sorted(Path("recibos").glob("recibo_*.json"))
         if not files:
             raise BuzonError("no hay recibos en la carpeta 'recibos' (envía antes una denuncia)")
@@ -259,7 +259,7 @@ class Menu:
         self.out("Recibo VÁLIDO (firma Ed25519 correcta)." if ok else "Recibo INVÁLIDO: rechazado.")
 
     def verify_log(self):
-        # si la cadena es correcta, n es el número de entradas; si no, la entrada donde se corta
+        # comprueba si el registro de auditoría está intacto y muestra por pantalla el resultado
         ok, n = self.app.log.verify()
         self.out(f"Registro ÍNTEGRO ({n} entradas, cadena HMAC-SHA256 correcta)." if ok
                  else f"Registro MANIPULADO: la cadena se rompe en la entrada {n}.")

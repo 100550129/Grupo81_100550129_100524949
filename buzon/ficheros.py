@@ -1,5 +1,5 @@
 # Gestor de lectura y escritura del sistema de archivos, rutas, json y permisos
-# los ficheros se crean 0600 y las carpetas 0700
+# los ficheros se crean con 0600 y las carpetas con 0700
 
 import json
 import os
@@ -23,7 +23,7 @@ class Store:
         self.reports.mkdir(mode=0o700, exist_ok=True)
 
     def read_json(self, path, default=None):
-        # la ausencia del archivo indica estado inicial sin datos 
+        # lee un archivo JSON y devuelve un valor por defecto si no existe
         try:
             with open(path, "r", encoding="utf-8") as fh:
                 return json.load(fh)
@@ -31,7 +31,7 @@ class Store:
             return default
 
     def write_json(self, path, obj):
-        # se escribe en un .tmp y se renombra, si se corta a mitad queda el tmp y el fichero bueno intacto
+       # guarda un objeto en JSON usando un archivo temporal para evitar que se corrompa si falla 
         tmp = Path(str(path) + ".tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
@@ -47,6 +47,7 @@ class Store:
             json.dump(obj, fh, indent=1)
 
     def read_bytes(self, path):
+        # Lee y devuelve el contenido completo de un archivo 
         with open(path, "rb") as fh:
             return fh.read()
 

@@ -14,6 +14,7 @@ from buzon import cifrado as cc
 
 
 class ErrorCalculador(Exception):
+    # error 
     pass
 
 
@@ -23,7 +24,7 @@ class SinDatos(ErrorCalculador):
 
 
 def ruta_usuarios() -> Path:
-    # mismo sitio que usa el programa, asi si cambias BUZON_DATA esto also va detras
+    # devuelve la ruta al archivo de usuarios 
     return Path(os.environ.get("BUZON_DATA", "data")) / "users.json"
 
 
