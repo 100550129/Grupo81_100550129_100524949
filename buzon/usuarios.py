@@ -71,9 +71,20 @@ class AuthService:
             raise BuzonError("el usuario ya existe")
 
     def check_password(self, username: str, password: str):
-        # aplica restricciones de seguridad, longitud mínima y nada de datos personales
-        if len(password) < MIN_PASSWORD or username in password.lower():
-            raise BuzonError(f"contraseña débil: mínimo {MIN_PASSWORD} caracteres y sin el nombre de usuario")
+        # revisa que la contraseña de usario tenga longitud mínima, cumpla con los requuisitos y nada de datos personales
+        faltan = []
+        if len(password) < MIN_PASSWORD:
+            faltan.append(f"mínimo {MIN_PASSWORD} caracteres")
+        if username and username in password.lower():
+            faltan.append("no puede contener el nombre de usuario")
+        if not any(c.isupper() for c in password):
+            faltan.append("una mayúscula")
+        if not any(c.isdigit() for c in password):
+            faltan.append("un número")
+        if not any(not c.isalnum() and not c.isspace() for c in password):
+            faltan.append("un símbolo (. , ? ¿ ! - _ ...)")
+        if faltan:
+            raise BuzonError("contraseña débil, no cumple: " + ", ".join(faltan))
 
     def register(self, username: str, password: str, use_totp: bool = True):
         # registra un nuevo miembro, crea sus claves de cifrado y firma protegidas con su contraseña y devuelve la clave TOTP.

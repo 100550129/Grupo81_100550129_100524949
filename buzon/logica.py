@@ -37,12 +37,18 @@ class Buzon:
 
     # ---- sistema ----
 
+    def check_passphrase(self, passphrase: str):
+        # la frase de paso del sistema debe tener las mismas caracteristicas que la contraseña de usuario
+        try:
+            self.auth.check_password("", passphrase)
+        except BuzonError as exc:
+            raise BuzonError(str(exc).replace("contraseña débil", "frase de paso débil")) from exc
+
     def init(self, passphrase: str):
         # inicia el sistema por primera vez creando las carpetas, la clave del registro y el par de claves de firma protegido
         if self.store.system_path.exists():
             raise BuzonError("el sistema ya está inicializado")
-        if len(passphrase) < 12:
-            raise BuzonError("la frase de paso del sistema debe tener al menos 12 caracteres")
+        self.check_passphrase(passphrase)
         self.store.init_dirs()
         priv, pub = cc.gen_ed25519()
         self.store.create_bytes(self.store.logkey_path, secrets.token_bytes(32))
@@ -107,8 +113,13 @@ class Buzon:
             ok = cc.verify_signature(cc.b64d(self._system()["sign_pub"]), msg, cc.b64d(receipt["sig"]))
         except (KeyError, ValueError, TypeError):
             return False
-        report = self._load(receipt.get("id", "")) if ok and ID_RE.match(str(receipt.get("id", ""))) else None
-        if ok and report is not None:
+        if ok:  # la firma es correcta la denuncia existe y su heulla coincide
+            rid = str(receipt["id"])
+            if not ID_RE.match(rid):
+                return False
+            report = self._load(rid)
+            if report is None:
+                raise BuzonError("la firma del recibo es correcta, pero la denuncia ya no existe")
             ok = cc.sha256_hex(cc.canon(report["body"])) == receipt["hash"]
         return ok
 

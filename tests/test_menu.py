@@ -16,7 +16,7 @@ from buzon.menu import Menu
 from buzon.logica import Buzon
 
 # frase del sistema y contraseña de los usuarios de prueba
-SYS, PW = "frase-de-paso-del-sistema", "clave-larga-segura-1234"
+SYS, PW = "Frase-de-paso-del-sistema-1", "Clave-larga-segura-1234"
 
 
 class TestMenu(unittest.TestCase):
@@ -135,6 +135,11 @@ class TestMenu(unittest.TestCase):
             [SYS, SYS, PW, PW])
         self.assertEqual(text.count("Respuesta no válida"), 2)
         self.assertIn("Usuario 'ana' creado", text)
+
+    def test_frase_del_sistema_debil_se_vuelve_a_pedir(self):
+        # Comprueba que se vuelve a pedir la frase de paso del sistema cada vez que se introduce una débil.
+        code, text = self.run_menu(["0"], ["corta", "sinmayuscula-123456", SYS, SYS])
+        self.assertEqual(text.count("frase de paso débil"), 2)
 
 if __name__ == "__main__":
     unittest.main()

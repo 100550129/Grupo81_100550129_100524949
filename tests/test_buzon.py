@@ -14,8 +14,8 @@ from buzon.usuarios import AccountLockedError, AuthError, BuzonError
 from buzon.logica import Buzon
 
 # frase del sistema y contraseñas de los usuarios de prueba
-SYS = "frase-de-paso-del-sistema"
-PW_A, PW_B = "clave-larga-segura-1234", "otra-clave-larga-5678"
+SYS = "Frase-de-paso-del-sistema-1"
+PW_A, PW_B = "Clave-larga-segura-1234", "Otra-clave-larga-5678"
 
 
 class Base(unittest.TestCase):
@@ -138,10 +138,19 @@ class NegativasAutenticacion(Base):
 
     def test_login_sin_totp_y_password_incorrecta(self):
         # usuario sin segundo factor, entra solo con contraseña y falla si es incorrecta
-        self.app.auth.register("carla", "clave-larga-cc-9999", use_totp=False)
-        self.app.auth.authenticate("carla", "clave-larga-cc-9999", "", now=self.t)  # sin segundo factor
+        self.app.auth.register("carla", "Clave-larga-cc-9999", use_totp=False)
+        self.app.auth.authenticate("carla", "Clave-larga-cc-9999", "", now=self.t)  # sin segundo factor
         with self.assertRaises(AuthError):
             self.app.auth.authenticate("carla", "clave-incorrecta-123", "", now=self.t)
+
+    def test_politica_de_la_frase_de_paso_del_sistema(self):
+        # comprueba que el sistema rechace frases de paso débiles y acepte una que cumpla las reglas
+        otro = Buzon(tempfile.mkdtemp())
+        for mala in ("frase-de-paso-del-sistema-1", "Frase-1-ab"):
+            with self.assertRaises(BuzonError) as ctx:
+                otro.init(mala)
+            self.assertIn("frase de paso débil", str(ctx.exception))
+        otro.init("Frase-de-paso-del-sistema-1")
 
     def test_politica_de_contrasenas(self):
         # rechaza contraseña corta y nombre de usuario con caracteres que no se permiten
@@ -149,6 +158,16 @@ class NegativasAutenticacion(Base):
             self.app.auth.register("carla", "corta")
         with self.assertRaises(BuzonError):
             self.app.auth.register("../hack", "una-contraseña-larga-123")
+
+    def test_politica_mayuscula_numero_simbolo(self):
+        # comprueba que el registro rechace contraseñas débiles indicando qué requisito falta y acepte una válida
+        malas = {"clave-larga-sin-mayus-1": "mayúscula", "Clave-larga-sin-numero-": "número",
+                 "ClaveLargaSinSimbolo1": "símbolo", "Corta1-": "mínimo", "Carla-larga-clave-1": "nombre de usuario"}
+        for mala, falta in malas.items():
+            with self.assertRaises(BuzonError) as ctx:
+                self.app.auth.register("carla", mala)
+            self.assertIn(falta, str(ctx.exception))
+        self.app.auth.register("carla", "Clave-larga-cc-9999")
 
 
 class MensajesDeLogin(Base):
@@ -244,10 +263,10 @@ class NegativasCifradoYFirma(Base):
 
     def test_miembro_sin_acceso(self):
         # un miembro registrado después de la denuncia no puede leerla
-        self.app.auth.register("carla", "clave-larga-cc-9999")
+        self.app.auth.register("carla", "Clave-larga-cc-9999")
         import base64
-        sec = base64.b32decode(self.app.auth.register("dani", "clave-larga-dd-1111"))
-        member = self.app.auth.authenticate("dani", "clave-larga-dd-1111", cc.totp_now(sec, self.t + 200), now=self.t + 200)
+        sec = base64.b32decode(self.app.auth.register("dani", "Clave-larga-dd-1111"))
+        member = self.app.auth.authenticate("dani", "Clave-larga-dd-1111", cc.totp_now(sec, self.t + 200), now=self.t + 200)
         with self.assertRaises(BuzonError):
             self.app.read_report(member, self.rid)  # registrado DESPUÉS: no tiene clave envuelta
 
@@ -257,6 +276,13 @@ class NegativasCifradoYFirma(Base):
         for bad in ["../users", "..%2f", "a" * 31, ""]:
             with self.assertRaises(BuzonError):
                 self.app.read_report(member, bad)
+
+    def test_recibo_de_denuncia_borrada(self):
+        # denuncia borrada
+        self.report_path(self.rid).unlink()
+        with self.assertRaises(BuzonError) as ctx:
+            self.app.verify_receipt(self.receipt)
+        self.assertIn("ya no existe", str(ctx.exception))
 
 
 class NegativasSeguimiento(Base):
@@ -339,6 +365,8 @@ class NegativasLog(Base):
         del lines[3]
         path.write_text("\n".join(lines) + "\n")
         self.assertFalse(self.app.log.verify()[0])
+
+    
 
 
 if __name__ == "__main__":

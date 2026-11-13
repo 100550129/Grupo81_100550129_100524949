@@ -47,6 +47,11 @@ class Menu:
             self.out("Primer uso: se debe crear la frase de paso del sistema (mínimo 12 caracteres).")
             while True:
                 p = self.ask_secret("Nueva frase de paso del sistema: ")
+                try:
+                    self.app.check_passphrase(p)  
+                except BuzonError as exc:
+                    self.out(f"Error: {exc}. Inténtalo de nuevo.")
+                    continue
                 if p != self.ask_secret("Repítela: "):
                     self.out("Las dos frases no coinciden.")
                     continue
@@ -128,7 +133,7 @@ class Menu:
 
         # se valida la contraseña y se pide repetirla
         while True:
-            pw = self.ask_secret("Contraseña (mín. 12 caracteres): ")
+            pw = self.ask_secret("Contraseña (mín 12 caracteres, con mayúscula, número y símbolo): ")
             try:
                 self.app.auth.check_password(user, pw)
             except BuzonError as exc:
