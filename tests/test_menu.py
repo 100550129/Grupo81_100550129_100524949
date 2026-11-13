@@ -129,6 +129,21 @@ class TestMenu(unittest.TestCase):
         code, text = self.run_menu(["5", "0"], [SYS, SYS])
         self.assertIn("no hay recibos", text)
 
+    def test_contrasena_incorrecta_se_avisa_antes_de_pedir_el_codigo(self):
+        import calculador
+
+        def codigo_del_calculador(_texto):
+            ruta = Path(self.dir) / "data" / "users.json"
+            return calculador.codigo(calculador.obtener_secreto("dani", PW, ruta))
+
+        # Solo hay UN código preparado: si se pidiera tras la contraseña errónea, el test fallaría
+        code, text = self.run_menu(
+            ["1", "dani", "s", "2", "dani", codigo_del_calculador, "0", "0"],
+            [SYS, SYS, PW, PW, "mala-clave-123", PW])
+        self.assertIn("Contraseña incorrecta", text)
+        self.assertIn("Sesión iniciada como dani", text)
+        self.assertEqual(text.count("Contraseña incorrecta"), 1)
+
     def test_segunda_verificacion_solo_acepta_s_o_n(self):
         code, text = self.run_menu(
             ["1", "ana", "r", "", "no", "0"],   # "r" y Enter se rechazan; "no" se acepta

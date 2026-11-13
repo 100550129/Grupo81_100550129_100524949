@@ -146,7 +146,7 @@ class Menu:
 
         use_totp = self._si_no("¿Activar segunda verificación? (s/n): ")
         # register devuelve el secreto TOTP, o None si no se ha activado
-        secret = self.app.auth.register(user, pw, use_totp=use_totp)
+        secret = self.app.register_member(user, pw, self.passphrase, use_totp=use_totp)
         self.out(f"Usuario '{user}' creado.")
         if secret:
             self.out("Añade este secreto a tu app de códigos (se muestra una sola vez):")
@@ -167,15 +167,21 @@ class Menu:
         # después la contraseña y si tiene, el código del móvil
         while True:
             pw = self.ask_secret("Contraseña: ")
-            if self.app.auth.has_totp(user):
-                otp = self.ask("Código del móvil: ").strip()
-            else:
-                otp = ""
+            try:
+                self.app.auth.authenticate(user, pw, "", solo_contrasena=True)
+                break
+            except AccountLockedError as exc:
+                self.out(f"Error: {exc}")
+                return
+            except AuthError as exc:
+                self.out(f"Error: {exc}. Inténtalo de nuevo.")
+        # solo si ese usuario tiene el segundo paso activado
+        while True:
+            otp = self.ask("Código del calculador: ").strip() if self.app.auth.has_totp(user) else ""
             try:
                 self.member = self.app.auth.authenticate(user, pw, otp)
                 break
             except AccountLockedError as exc:
-                # cuenta bloqueada, sale sin seguir pidiendo datos
                 self.out(f"Error: {exc}")
                 return
             except AuthError as exc:

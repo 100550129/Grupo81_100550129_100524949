@@ -30,6 +30,10 @@ class AccountLockedError(AuthError):
     # Notifica el bloqueo de cuenta, no permite reintentos
     pass
 
+def cert_message(username: str, enc_pub: bytes, sign_pub: bytes) -> bytes:
+    """Datos que firma el sistema para certificar las claves públicas de un miembro."""
+    return cc.canon({"tipo": "buzon/cert-miembro/v1", "user": username,
+                     "enc_pub": cc.b64e(enc_pub), "sign_pub": cc.b64e(sign_pub)})
 
 @dataclass
 class Member:
@@ -51,7 +55,7 @@ class AuthService:
 
     def members_public(self) -> dict:
         # devuelve las claves públicas activas necesarias para el cifrado híbrido y la verificación en 'submit'
-        return {name: {"enc_pub": cc.b64d(u["enc_pub"]), "sign_pub": cc.b64d(u["sign_pub"])}
+        return {name: {"enc_pub": cc.b64d(u["enc_pub"]), "sign_pub": cc.b64d(u["sign_pub"]), "cert": u.get("cert")}
                 for name, u in self._users().items()}
 
     def user_exists(self, username: str) -> bool:
@@ -86,7 +90,7 @@ class AuthService:
         if faltan:
             raise BuzonError("contraseña débil, no cumple: " + ", ".join(faltan))
 
-    def register(self, username: str, password: str, use_totp: bool = True):
+    def register(self, username: str, password: str, use_totp: bool = True, certificar=None):
         # registra un nuevo miembro, crea sus claves de cifrado y firma protegidas con su contraseña y devuelve la clave TOTP.
         self.check_username(username)
         self.check_password(username, password)
@@ -104,6 +108,7 @@ class AuthService:
             "enc_priv": cc.protect_bytes(enc_priv, password, b"enc|" + u),
             "enc_pub": cc.b64e(enc_pub),
             "sign_priv": cc.protect_bytes(sign_priv, password, b"sign|" + u),
+            "cert": certificar(username, enc_pub, sign_pub) if certificar else None,
             "sign_pub": cc.b64e(sign_pub),
             # reinicia el contador de intentos fallidos a 0 
             "failed": 0, "locked_until": 0, "last_totp": 0,
@@ -112,7 +117,7 @@ class AuthService:
         self.log.append("member_registered", {"user": username})
         return b32encode(otp_secret).decode() if use_totp else None
 
-    def authenticate(self, username: str, password: str, otp: str, now: float = None) -> Member:
+    def authenticate(self, username: str, password: str, otp: str, now: float = None, solo_contrasena: bool = False) -> Member:
         # Comprueba si el usuario existe y si no tiene la cuenta bloqueada antes de validar su contraseña y código temporal
         now = int(time.time() if now is None else now)
         users = self._users()
@@ -140,6 +145,8 @@ class AuthService:
 
         if not cc.verify_password(password, u["pw"]):
             fail("password", "Contraseña incorrecta")
+        if solo_contrasena:  # primer paso del login: solo se comprueba la contraseña
+            return None
         name = username.encode()
         counter = u["last_totp"]
         if u.get("totp") is not None:

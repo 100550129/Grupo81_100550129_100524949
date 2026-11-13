@@ -27,8 +27,8 @@ class Base(unittest.TestCase):
         self.app.init(SYS)
         import base64
         # guarda los secretos TOTP para poder generar códigos válidos
-        self.sec_a = base64.b32decode(self.app.auth.register("ana", PW_A))
-        self.sec_b = base64.b32decode(self.app.auth.register("beto", PW_B))
+        self.sec_a = base64.b32decode(self.app.register_member("ana", PW_A, SYS))
+        self.sec_b = base64.b32decode(self.app.register_member("beto", PW_B, SYS))
         self.t = 1_800_000_000  # reloj simulado: cada login usa un paso TOTP nuevo
 
     def tearDown(self):
@@ -337,6 +337,63 @@ class NegativasSeguimiento(Base):
         self.edit_report(self.rid, lambda d: d["replies"].pop(0))
         with self.assertRaises(cc.CryptoError):
             self.app.check(self.code)
+
+class ClavesPublicasCertificadas(Base):
+    def usuarios(self):
+        return json.loads(self.app.store.users_path.read_text())
+
+    def guardar(self, usuarios):
+        self.app.store.users_path.write_text(json.dumps(usuarios))
+
+    def test_el_alta_certifica_las_claves(self):
+        self.assertTrue(self.usuarios()["ana"]["cert"])
+        self.app.submit("con claves certificadas", SYS)  # funciona
+
+    def test_sustituir_la_clave_de_cifrado_se_detecta(self):
+        u = self.usuarios()
+        u["ana"]["enc_pub"] = cc.b64e(cc.gen_x25519()[1])  # el atacante pone su propia clave pública
+        self.guardar(u)
+        with self.assertRaises(cc.CryptoError):
+            self.app.submit("nunca se cifra para el atacante", SYS)
+
+    def test_sustituir_la_clave_de_firma_se_detecta_al_consultar(self):
+        code, receipt = self.app.submit("denuncia", SYS)
+        self.app.reply(self.login("ana"), receipt["id"], "respuesta")
+        u = self.usuarios()
+        u["ana"]["sign_pub"] = cc.b64e(cc.gen_ed25519()[1])
+        self.guardar(u)
+        with self.assertRaises(cc.CryptoError):
+            self.app.check(code)
+
+    def test_miembro_sin_certificado_se_rechaza(self):
+        u = self.usuarios()
+        u["ana"]["cert"] = None
+        self.guardar(u)
+        with self.assertRaises(cc.CryptoError):
+            self.app.submit("denuncia", SYS)
+
+    def test_certificado_alterado_se_rechaza(self):
+        u = self.usuarios()
+        u["ana"]["cert"] = NegativasCifradoYFirma.flip(u["ana"]["cert"])
+        self.guardar(u)
+        with self.assertRaises(cc.CryptoError):
+            self.app.submit("denuncia", SYS)
+
+    def test_certificado_firmado_por_otro_sistema_se_rechaza(self):
+        otro = Buzon(tempfile.mkdtemp())
+        otro.init(SYS)
+        otro.register_member("falso", "Clave-larga-ff-9999", SYS)
+        cert_ajeno = json.loads(otro.store.users_path.read_text())["falso"]["cert"]
+        u = self.usuarios()
+        u["ana"]["cert"] = cert_ajeno  # certificado válido, pero de OTRO usuario y OTRO sistema
+        self.guardar(u)
+        with self.assertRaises(cc.CryptoError):
+            self.app.submit("denuncia", SYS)
+
+    def test_frase_incorrecta_no_crea_el_usuario(self):
+        with self.assertRaises(BuzonError):
+            self.app.register_member("carla", "Clave-larga-cc-9999", "Frase-incorrecta-123")
+        self.assertFalse(self.app.auth.user_exists("carla"))
 
 
 class NegativasLog(Base):

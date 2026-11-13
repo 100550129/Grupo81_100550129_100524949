@@ -7,7 +7,7 @@ import time
 
 from . import cifrado as cc
 from .registro import AuditLog
-from .usuarios import AuthService, BuzonError, Member
+from .usuarios import AuthService, BuzonError, Member, cert_message
 from .ficheros import Store
 
 # un id válido son 32 caracteres hexadecimales
@@ -71,6 +71,30 @@ class Buzon:
         except cc.CryptoError as exc:
             raise BuzonError("frase de paso del sistema incorrecta") from exc
 
+    def register_member(self, username: str, password: str, passphrase: str, use_totp: bool = True):
+        # Da de alta a un miembro nuevo y firma sus claves públicas con la clave del sistema
+        sys_priv = self.unlock_system(passphrase)  # comprueba la frase; BuzonError si es incorrecta
+
+        def certificar(user, enc_pub, sign_pub):
+            return cc.b64e(cc.sign(sys_priv, cert_message(user, enc_pub, sign_pub)))
+
+        return self.auth.register(username, password, use_totp=use_totp, certificar=certificar)
+
+    def _members(self) -> dict:
+        # Obtiene las claves públicas de los miembros tras comprobar que su firma del sistema es auténtica
+        system_pub = cc.b64d(self._system()["sign_pub"])
+        members = self.auth.members_public()
+        for name, m in members.items():
+            try:
+                ok = bool(m["cert"]) and cc.verify_signature(
+                    system_pub, cert_message(name, m["enc_pub"], m["sign_pub"]), cc.b64d(m["cert"]))
+            except ValueError:
+                ok = False
+            if not ok:
+                raise cc.CryptoError(f"las claves públicas de '{name}' no están certificadas por el sistema "
+                                     "(users.json alterado o usuario sin certificar)")
+        return members
+
     # ---- denunciante ----
 
     def submit(self, text: str, passphrase: str):
@@ -78,7 +102,7 @@ class Buzon:
         text = _check_text(text)
         text = _check_text(text)
         sys_priv = self.unlock_system(passphrase)
-        members = self.auth.members_public()
+        members = self._members()
         if not members:
             raise BuzonError("no hay miembros del comité registrados")
         rid = secrets.token_hex(16)
@@ -130,7 +154,7 @@ class Buzon:
         report = next((r for r in self._all() if hmac.compare_digest(r["tracking_id"], tid)), None)
         if report is None:
             raise BuzonError(NOT_FOUND)
-        rkey, pubs, out = cc.reply_key(code), self.auth.members_public(), []
+        rkey, pubs, out = cc.reply_key(code), self._members(), []
         for i, rep in enumerate(report["replies"], 1):
             # el numero de orden va en el AAD, así se detectan respuestas repetidas o cambiadas de sitio
             aad = cc.canon({"v": 1, "id": report["id"], "seq": i, "tid": tid})
