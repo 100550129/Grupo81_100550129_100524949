@@ -1,4 +1,4 @@
-# se abre con python -m buzon
+# Se abre con python -m buzon
 import sys
 
 from .logica import Buzon

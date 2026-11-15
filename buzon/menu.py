@@ -44,7 +44,7 @@ class Menu:
     # abre el sistema, lo crea si es la primera vez, si no pide la frase
     def _unlock(self) -> bool:
         if not self.app.store.system_path.exists():
-            self.out("Primer uso: se debe crear la frase de paso del sistema (mínimo 12 caracteres).")
+            self.out("Primer uso: se debe crear la frase de paso del sistema [mínimo 12 caracteres con una mayúscula, un número y un símbolo (. , ? ¿ ! - _ ...)].")
             while True:
                 p = self.ask_secret("Nueva frase de paso del sistema: ")
                 try:
@@ -61,7 +61,6 @@ class Menu:
                     self.out(f"Error: {exc}")
                     continue
                 self.passphrase = p
-                self.out("Sistema creado: firma Ed25519, clave protegida con scrypt + AES-256-GCM.")
                 return True
 
         # si ya existe, se piden 3 intentos de frase
@@ -121,7 +120,7 @@ class Menu:
     def register(self):
         # se valida el usuario hasta que sea correcto, un enter vacío cancela
         while True:
-            user = self.ask("Nuevo usuario (minúsculas, números y sin espacios). Pulsa enter para cancelar: ").strip()
+            user = self.ask("Nuevo usuario (sin mayúsculas y sin espacios). Pulsa enter para cancelar: ").strip()
             if not user:
                 self.out("Registro cancelado.")
                 return
@@ -151,7 +150,6 @@ class Menu:
         if secret:
             self.out("Añade este secreto a tu app de códigos (se muestra una sola vez):")
             self.out(f"  {secret}")
-        self.out("[debug] scrypt (N=2^15,r=8,p=1) | claves X25519 y Ed25519 protegidas con AES-256-GCM")
 
     def login(self):
         # primero el usuario, que tiene que existir
@@ -245,7 +243,6 @@ class Menu:
         self.out("Denuncia registrada y cifrada.")
         self.out(f"  TU CÓDIGO DE SEGUIMIENTO (apúntalo, no se puede recuperar): {code}")
         self.out(f"  Recibo firmado guardado en: {path}")
-        self.out("[debug] AES-256-GCM (nonce 96 bits) | X25519 + HKDF-SHA256 | recibo firmado Ed25519")
 
     def check(self):
         # pide el código de seguimiento al usuario y muestra por pantalla las respuestas descifradas de su denuncia.
@@ -267,7 +264,7 @@ class Menu:
             raise BuzonError("número no válido")
         path = files[int(choice) - 1]
         ok = self.app.verify_receipt(json.loads(path.read_text(encoding="utf-8")))
-        self.out("Recibo VÁLIDO (firma Ed25519 correcta)." if ok else "Recibo INVÁLIDO: rechazado.")
+        self.out("Recibo VÁLIDO." if ok else "Recibo INVÁLIDO, rechazado.")
 
     def verify_log(self):
         # comprueba si el registro de auditoría está intacto y muestra por pantalla el resultado

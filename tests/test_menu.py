@@ -130,13 +130,13 @@ class TestMenu(unittest.TestCase):
         self.assertIn("no hay recibos", text)
 
     def test_contrasena_incorrecta_se_avisa_antes_de_pedir_el_codigo(self):
+        # comprueba que si la contraseña falla al iniciar sesión, el menú avisa antes de pedir el código TOTP
         import calculador
 
         def codigo_del_calculador(_texto):
             ruta = Path(self.dir) / "data" / "users.json"
             return calculador.codigo(calculador.obtener_secreto("dani", PW, ruta))
 
-        # Solo hay UN código preparado: si se pidiera tras la contraseña errónea, el test fallaría
         code, text = self.run_menu(
             ["1", "dani", "s", "2", "dani", codigo_del_calculador, "0", "0"],
             [SYS, SYS, PW, PW, "mala-clave-123", PW])
@@ -145,6 +145,7 @@ class TestMenu(unittest.TestCase):
         self.assertEqual(text.count("Contraseña incorrecta"), 1)
 
     def test_segunda_verificacion_solo_acepta_s_o_n(self):
+        # comprueba que al preguntar si se quiere activar la segunda verificación solo se aceptan respuestas válidas
         code, text = self.run_menu(
             ["1", "ana", "r", "", "no", "0"],   # "r" y Enter se rechazan; "no" se acepta
             [SYS, SYS, PW, PW])
@@ -152,7 +153,7 @@ class TestMenu(unittest.TestCase):
         self.assertIn("Usuario 'ana' creado", text)
 
     def test_frase_del_sistema_debil_se_vuelve_a_pedir(self):
-        # Comprueba que se vuelve a pedir la frase de paso del sistema cada vez que se introduce una débil.
+        # comprueba que se vuelve a pedir la frase de paso del sistema cada vez que se introduce una debil
         code, text = self.run_menu(["0"], ["corta", "sinmayuscula-123456", SYS, SYS])
         self.assertEqual(text.count("frase de paso débil"), 2)
 

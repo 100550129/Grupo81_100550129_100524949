@@ -26,7 +26,7 @@ class Base(unittest.TestCase):
         self.app = Buzon(self.dir)
         self.app.init(SYS)
         import base64
-        # guarda los secretos TOTP para poder generar códigos válidos
+        # guarda los secretos TOTP para poder generar códigos validos
         self.sec_a = base64.b32decode(self.app.register_member("ana", PW_A, SYS))
         self.sec_b = base64.b32decode(self.app.register_member("beto", PW_B, SYS))
         self.t = 1_800_000_000  # reloj simulado: cada login usa un paso TOTP nuevo
@@ -36,7 +36,7 @@ class Base(unittest.TestCase):
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def login(self, user="ana", pw=None, secret=None, bump=True):
-        # inicia sesión con un TOTP válido
+        # inicia sesión con un TOTP valido
         if bump:
             self.t += 100
         secret = secret or (self.sec_a if user == "ana" else self.sec_b)
@@ -144,7 +144,7 @@ class NegativasAutenticacion(Base):
             self.app.auth.authenticate("carla", "clave-incorrecta-123", "", now=self.t)
 
     def test_politica_de_la_frase_de_paso_del_sistema(self):
-        # comprueba que el sistema rechace frases de paso débiles y acepte una que cumpla las reglas
+        # comprueba que el sistema rechace frases de paso debiles y acepte una que cumpla las reglas
         otro = Buzon(tempfile.mkdtemp())
         for mala in ("frase-de-paso-del-sistema-1", "Frase-1-ab"):
             with self.assertRaises(BuzonError) as ctx:
@@ -160,7 +160,7 @@ class NegativasAutenticacion(Base):
             self.app.auth.register("../hack", "una-contraseña-larga-123")
 
     def test_politica_mayuscula_numero_simbolo(self):
-        # comprueba que el registro rechace contraseñas débiles indicando qué requisito falta y acepte una válida
+        # comprueba que el registro rechace contraseñas debiles indicando que requisito falta y acepte una valida
         malas = {"clave-larga-sin-mayus-1": "mayúscula", "Clave-larga-sin-numero-": "número",
                  "ClaveLargaSinSimbolo1": "símbolo", "Corta1-": "mínimo", "Carla-larga-clave-1": "nombre de usuario"}
         for mala, falta in malas.items():
@@ -186,14 +186,14 @@ class MensajesDeLogin(Base):
         self.assertIn("Código del móvil incorrecto", self.msg("ana", PW_A, "000000"))
 
     def test_bloqueo_lanza_error_especifico(self):
-        # al bloquearse se lanza AccountLockedError, y sigue así aunque la contraseña sea correcta
+        # al bloquearse se lanza AccountLockedError, y sigue asi aunque la contraseña sea correcta
         for _ in range(4):
             self.msg("ana", "clave-incorrecta-123", "")
         self.assertIn("bloqueada", self.msg("ana", "clave-incorrecta-123", "", AccountLockedError))
         self.assertIn("bloqueada", self.msg("ana", PW_A, "", AccountLockedError))
 
     def test_el_motivo_queda_en_el_registro(self):
-        # el motivo del fallo se guarda en el registro de auditoría, que sigue íntegro
+        # el motivo del fallo se guarda en el registro de auditoria, que sigue integro
         self.msg("nadie", PW_A, "")
         self.assertIn("usuario_inexistente", self.app.store.log_path.read_text())
         self.assertTrue(self.app.log.verify()[0])
@@ -202,14 +202,14 @@ class MensajesDeLogin(Base):
 class NegativasCifradoYFirma(Base):
     # modifica datos guardados y comprueba que se detecta
     def setUp(self):
-        # además de la base, crea una denuncia para manipular
+        # ademas de la base, crea una denuncia para manipular
         super().setUp()
         self.code, self.receipt = self.app.submit("texto secreto", SYS)
         self.rid = self.receipt["id"]
 
     @staticmethod
     def flip(b64text):
-        # cambia un bit del primer byte (modificación mínima)
+        # cambia un bit del primer byte 
         raw = bytearray(cc.b64d(b64text))
         raw[0] ^= 1
         return cc.b64e(bytes(raw))
@@ -239,7 +239,7 @@ class NegativasCifradoYFirma(Base):
             self.app.read_report(self.login("ana"), self.rid)
 
     def test_firma_de_recibo_alterada(self):
-        # un recibo con firma o datos cambiados, o inventado, no es válido
+        # un recibo con firma o datos cambiados, o inventado, no es valido
         bad = dict(self.receipt, sig=self.flip(self.receipt["sig"]))
         self.assertFalse(self.app.verify_receipt(bad))
         self.assertFalse(self.app.verify_receipt(dict(self.receipt, created=self.receipt["created"] + 1)))
@@ -262,16 +262,16 @@ class NegativasCifradoYFirma(Base):
             self.app.submit("otra", "frase-incorrecta-123")
 
     def test_miembro_sin_acceso(self):
-        # un miembro registrado después de la denuncia no puede leerla
+        # un miembro registrado despues de la denuncia no puede leerla
         self.app.auth.register("carla", "Clave-larga-cc-9999")
         import base64
         sec = base64.b32decode(self.app.auth.register("dani", "Clave-larga-dd-1111"))
         member = self.app.auth.authenticate("dani", "Clave-larga-dd-1111", cc.totp_now(sec, self.t + 200), now=self.t + 200)
         with self.assertRaises(BuzonError):
-            self.app.read_report(member, self.rid)  # registrado DESPUÉS: no tiene clave envuelta
+            self.app.read_report(member, self.rid)  # registrado DESPUES: no tiene clave envuelta
 
     def test_id_con_path_traversal(self):
-        # ids con formato inválido 
+        # ids con formato invalido 
         member = self.login()
         for bad in ["../users", "..%2f", "a" * 31, ""]:
             with self.assertRaises(BuzonError):
@@ -339,24 +339,30 @@ class NegativasSeguimiento(Base):
             self.app.check(self.code)
 
 class ClavesPublicasCertificadas(Base):
+    # pruebas que comprueban la autenticidad de las claves publicas de los miembros y detectan manipulaciones
     def usuarios(self):
+        # lee y devuelve el diccionario de usuarios guardado en el archivo JSON
         return json.loads(self.app.store.users_path.read_text())
 
     def guardar(self, usuarios):
+        # sobrescribe el archivo de usuarios para simular manipulaciones en las pruebas
         self.app.store.users_path.write_text(json.dumps(usuarios))
 
     def test_el_alta_certifica_las_claves(self):
+        # comprueba que al dar de alta a un miembro se guarda su certificado y puede recibir denuncias
         self.assertTrue(self.usuarios()["ana"]["cert"])
-        self.app.submit("con claves certificadas", SYS)  # funciona
+        self.app.submit("con claves certificadas", SYS)  
 
     def test_sustituir_la_clave_de_cifrado_se_detecta(self):
+        # comprueba que el sistema bloquea el envio si alguien cambia la clave publica de cifrado de un miembro
         u = self.usuarios()
-        u["ana"]["enc_pub"] = cc.b64e(cc.gen_x25519()[1])  # el atacante pone su propia clave pública
+        u["ana"]["enc_pub"] = cc.b64e(cc.gen_x25519()[1])  
         self.guardar(u)
         with self.assertRaises(cc.CryptoError):
             self.app.submit("nunca se cifra para el atacante", SYS)
 
     def test_sustituir_la_clave_de_firma_se_detecta_al_consultar(self):
+        # comprueba que al consultar una respuesta se detecta si la clave publica de firma fue alterada
         code, receipt = self.app.submit("denuncia", SYS)
         self.app.reply(self.login("ana"), receipt["id"], "respuesta")
         u = self.usuarios()
@@ -366,6 +372,7 @@ class ClavesPublicasCertificadas(Base):
             self.app.check(code)
 
     def test_miembro_sin_certificado_se_rechaza(self):
+        # comprueba que el sistema rechaza operar si a un miembro se le borra su certificado
         u = self.usuarios()
         u["ana"]["cert"] = None
         self.guardar(u)
@@ -373,6 +380,7 @@ class ClavesPublicasCertificadas(Base):
             self.app.submit("denuncia", SYS)
 
     def test_certificado_alterado_se_rechaza(self):
+        # comprueba que el sistema detecta si el texto del certificado ha sido modificado
         u = self.usuarios()
         u["ana"]["cert"] = NegativasCifradoYFirma.flip(u["ana"]["cert"])
         self.guardar(u)
@@ -380,26 +388,28 @@ class ClavesPublicasCertificadas(Base):
             self.app.submit("denuncia", SYS)
 
     def test_certificado_firmado_por_otro_sistema_se_rechaza(self):
+        # comprueba que no se acepta un certificado emitido por la clave maestra de otro buzón distinto
         otro = Buzon(tempfile.mkdtemp())
         otro.init(SYS)
         otro.register_member("falso", "Clave-larga-ff-9999", SYS)
         cert_ajeno = json.loads(otro.store.users_path.read_text())["falso"]["cert"]
         u = self.usuarios()
-        u["ana"]["cert"] = cert_ajeno  # certificado válido, pero de OTRO usuario y OTRO sistema
+        u["ana"]["cert"] = cert_ajeno  
         self.guardar(u)
         with self.assertRaises(cc.CryptoError):
             self.app.submit("denuncia", SYS)
 
     def test_frase_incorrecta_no_crea_el_usuario(self):
+        # comprueba que si la frase de paso del sistema falla, no se registra el usuario nuevo
         with self.assertRaises(BuzonError):
             self.app.register_member("carla", "Clave-larga-cc-9999", "Frase-incorrecta-123")
         self.assertFalse(self.app.auth.user_exists("carla"))
 
 
 class NegativasLog(Base):
-    # manipulaciones del registro de auditoría
+    # manipulaciones del registro de auditoria
     def test_log_manipulado(self):
-        # cambiar una línea del registro rompe la cadena en esa entrada
+        # cambiar una linea del registro rompe la cadena en esa entrada
         self.app.submit("a", SYS)
         self.app.submit("b", SYS)
         self.assertTrue(self.app.log.verify()[0])
@@ -414,7 +424,7 @@ class NegativasLog(Base):
         self.assertEqual(bad, 3)
 
     def test_log_entrada_borrada(self):
-        # borrar una línea del registro también se detecta
+        # borrar una linea del registro tambien se detecta
         for _ in range(3):
             self.app.submit("a", SYS)
         path = self.app.store.log_path

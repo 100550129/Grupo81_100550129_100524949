@@ -31,17 +31,17 @@ class CryptoError(Exception):
 # ---- utilidades ----
 
 def b64e(data: bytes) -> str:
-    # para meter bytes dentro del json
+    # convierte datos binarios a texto en Base64 para guardarlos en los JSON.
     return base64.b64encode(data).decode()
 
 
 def b64d(text: str) -> bytes:
-    # validate=True para que no pase cualquier cosa como base64
+    # recupera los datos binarios originales comprobando que el texto sea válido
     return base64.b64decode(text.encode(), validate=True)
 
 
 def canon(obj) -> bytes:
-    # json sin espacios y con claves ordenadas, así un mismo objeto da siempre los mismos bytes
+    # transforma un objeto a un JSON ordenado y sin espacios
     return json.dumps(obj, sort_keys=True, separators=(",", ":")).encode()
 
 
@@ -115,14 +115,14 @@ def unprotect_bytes(blob: dict, password: str, aad: bytes) -> bytes:
 # ---- claves asimétricas ----
 
 def gen_x25519():
-    # formato raw, son 32 bytes sueltos, sin cabeceras
+    # genera una calve privada y pública en binario de 32 bytes 
     k = x25519.X25519PrivateKey.generate()
     return (k.private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption()),
             k.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw))
 
 
 def gen_ed25519():
-    # crea y devuelve un par de claves privada y publica
+    # genera una clave privada y pública 
     k = x25519 and ed25519.Ed25519PrivateKey.generate()
     return (k.private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption()),
             k.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw))

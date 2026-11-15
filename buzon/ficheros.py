@@ -9,7 +9,7 @@ from pathlib import Path
 class Store:
 
     def __init__(self, root):
-        # todas las rutas se construyen aqui
+        # todas las rutas se crean aqui
         self.root = Path(root)
         self.reports = self.root / "reports"
         self.system_path = self.root / "system.json"

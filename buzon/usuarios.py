@@ -39,8 +39,8 @@ def cert_message(username: str, enc_pub: bytes, sign_pub: bytes) -> bytes:
 class Member:
     # guarda en memoria el usuario y sus claves privadas desencriptadas durante la sesión
     username: str
-    enc_priv: bytes    # x25519, abre las denuncias
-    sign_priv: bytes   # ed25519, firma las respuestas
+    enc_priv: bytes   
+    sign_priv: bytes   
 
 
 class AuthService:
@@ -70,7 +70,7 @@ class AuthService:
     def check_username(self, username: str):
         # valida que el nombre de usuario cumpla el formato permitido y que no esté repetido
         if not USER_RE.match(username or ""):
-            raise BuzonError("usuario inválido (3-32 caracteres: solo minúsculas, números y _)")
+            raise BuzonError("usuario inválido (3-32 caracteres: solo minúsculas y sin espacios)")
         if username in self._users():
             raise BuzonError("el usuario ya existe")
 
@@ -145,7 +145,7 @@ class AuthService:
 
         if not cc.verify_password(password, u["pw"]):
             fail("password", "Contraseña incorrecta")
-        if solo_contrasena:  # primer paso del login: solo se comprueba la contraseña
+        if solo_contrasena:  # primer paso del login, solo se comprueba la contraseña
             return None
         name = username.encode()
         counter = u["last_totp"]
