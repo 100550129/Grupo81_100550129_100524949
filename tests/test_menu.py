@@ -17,6 +17,7 @@ from buzon.logica import Buzon
 
 # frase del sistema y contraseña de los usuarios de prueba
 SYS, PW = "Frase-de-paso-del-sistema-1", "Clave-larga-segura-1234"
+ADM = "Admin-del-buzon-2026!"
 
 
 class TestMenu(unittest.TestCase):
@@ -34,17 +35,24 @@ class TestMenu(unittest.TestCase):
         os.chdir(self.cwd)
         shutil.rmtree(self.dir, ignore_errors=True)
 
-    def run_menu(self, answers, secrets_in):
-        # ejecuta el menú con respuestas simuladas y retorna
+    def run_menu(self, answers, secrets_in, admin=None):
+        # ejecuta el menú con respuestas simuladas y devuelve
         buf, ans, sec = io.StringIO(), deque(answers), deque(secrets_in)
+        adm = deque(admin or [])
 
         def ask(_prompt):
             # cada pregunta toma la siguiente respuesta; si es una función, se llama con la salida
             item = ans.popleft()
-            return item(buf.getvalue()) if callable(item) else item
+            return item(buf.getvalue()) if callable(item) else item  
+        
+        def ask_secret(prompt):
+            # las contraseñas de administración se responden aparte
+            if "administración" in prompt:  
+                return adm.popleft() if adm else ADM
+            return sec.popleft()
 
-        menu = Menu(Buzon(Path(self.dir) / "data"), ask=ask, ask_secret=lambda _p: sec.popleft())
-        with contextlib.redirect_stdout(buf):  # captura todo lo que el menú muestra con print
+        menu = Menu(Buzon(Path(self.dir) / "data"), ask=ask, ask_secret=ask_secret)
+        with contextlib.redirect_stdout(buf):
             code = menu.run()
         return code, buf.getvalue()
 
@@ -156,6 +164,24 @@ class TestMenu(unittest.TestCase):
         # comprueba que se vuelve a pedir la frase de paso del sistema cada vez que se introduce una debil
         code, text = self.run_menu(["0"], ["corta", "sinmayuscula-123456", SYS, SYS])
         self.assertEqual(text.count("frase de paso débil"), 2)
+
+    def test_alta_exige_la_contrasena_de_administracion(self):
+        # comprueba que para registrar un usuario se exige la contraseña de administración y permite reintentar tras un fallo
+        code, text = self.run_menu(
+            ["1", "ana", "n", "0"],
+            [SYS, SYS, PW, PW],
+            admin=[ADM, ADM, "Mala-admin-123!", ADM])  
+        self.assertIn("contraseña de administración incorrecta", text)
+        self.assertIn("Usuario 'ana' creado", text)
+
+    def test_alta_cancelada_tras_tres_fallos_de_administracion(self):
+        # verifica que el alta de usuario se cancela tras fallar tres veces la clave de administración
+        code, text = self.run_menu(
+            ["1", "ana", "n", "0"],
+            [SYS, SYS, PW, PW],
+            admin=[ADM, ADM, "Mala-admin-1!", "Mala-admin-2!", "Mala-admin-3!"])
+        self.assertIn("Demasiados intentos", text)
+        self.assertNotIn("Usuario 'ana' creado", text)
 
 if __name__ == "__main__":
     unittest.main()

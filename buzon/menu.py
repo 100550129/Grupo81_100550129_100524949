@@ -41,6 +41,33 @@ class Menu:
         # miembro con sesión iniciada, None si no hay
         self.member = None
 
+    def _crear_admin(self, frase: str) -> str:
+        # Crea la contraseña de administracion, distinta de la frase de paso del sistema
+        self.out("Crea la nueva contraseña de administración, necesaria para dar de alta miembros.")
+        while True:
+            a = self.ask_secret("Nueva contraseña de administración: ")
+            try:
+                self.app.check_admin_password(a, frase)
+            except BuzonError as exc:
+                self.out(f"Error: {exc}. Inténtalo de nuevo.")
+                continue
+            if a != self.ask_secret("Repite la contraseña de administración: "):
+                self.out("Las dos contraseñas no coinciden.")
+                continue
+            return a
+
+    def _pedir_admin(self):
+        # Pide la contraseña de administración 
+        for _ in range(3):
+            a = self.ask_secret("Contraseña de administración: ")
+            try:
+                self.app.verify_admin(a)
+                return a
+            except BuzonError as exc:
+                self.out(f"Error: {exc}.")
+        self.out("Demasiados intentos: alta cancelada.")
+        return None
+    
     # abre el sistema, lo crea si es la primera vez, si no pide la frase
     def _unlock(self) -> bool:
         if not self.app.store.system_path.exists():
@@ -55,8 +82,9 @@ class Menu:
                 if p != self.ask_secret("Repítela: "):
                     self.out("Las dos frases no coinciden.")
                     continue
+                admin = self._crear_admin(p)
                 try:
-                    self.app.init(p)
+                    self.app.init(p, admin)
                 except BuzonError as exc:
                     self.out(f"Error: {exc}")
                     continue
@@ -145,11 +173,13 @@ class Menu:
 
         use_totp = self._si_no("¿Activar segunda verificación? (s/n): ")
         # register devuelve el secreto TOTP, o None si no se ha activado
-        secret = self.app.register_member(user, pw, self.passphrase, use_totp=use_totp)
+        admin = self._pedir_admin()
+        if admin is None:
+            return
+        secret = self.app.register_member(user, pw, self.passphrase, admin, use_totp=use_totp)
         self.out(f"Usuario '{user}' creado.")
         if secret:
-            self.out("Añade este secreto a tu app de códigos (se muestra una sola vez):")
-            self.out(f"  {secret}")
+            self.out("Segundo verificación activada. ")
 
     def login(self):
         # primero el usuario, que tiene que existir

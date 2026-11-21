@@ -1,4 +1,4 @@
-# Pruebas positivas y NEGATIVAS. Ejecutar con:  python -m unittest discover -s tests -v"""
+# Pruebas positivas y NEGATIVAS. Ejecutar con:  python -m unittest discover -s tests -v
 import json
 import shutil
 import sys
@@ -15,6 +15,7 @@ from buzon.logica import Buzon
 
 # frase del sistema y contraseñas de los usuarios de prueba
 SYS = "Frase-de-paso-del-sistema-1"
+ADM = "Admin-del-buzon-2026!"
 PW_A, PW_B = "Clave-larga-segura-1234", "Otra-clave-larga-5678"
 
 
@@ -24,11 +25,11 @@ class Base(unittest.TestCase):
         # directorio temporal propio para cada test
         self.dir = tempfile.mkdtemp()
         self.app = Buzon(self.dir)
-        self.app.init(SYS)
+        self.app.init(SYS, ADM)
         import base64
         # guarda los secretos TOTP para poder generar códigos validos
-        self.sec_a = base64.b32decode(self.app.register_member("ana", PW_A, SYS))
-        self.sec_b = base64.b32decode(self.app.register_member("beto", PW_B, SYS))
+        self.sec_a = base64.b32decode(self.app.register_member("ana", PW_A, SYS, ADM))
+        self.sec_b = base64.b32decode(self.app.register_member("beto", PW_B, SYS, ADM))
         self.t = 1_800_000_000  # reloj simulado: cada login usa un paso TOTP nuevo
 
     def tearDown(self):
@@ -148,9 +149,9 @@ class NegativasAutenticacion(Base):
         otro = Buzon(tempfile.mkdtemp())
         for mala in ("frase-de-paso-del-sistema-1", "Frase-1-ab"):
             with self.assertRaises(BuzonError) as ctx:
-                otro.init(mala)
+                otro.init(mala, ADM)
             self.assertIn("frase de paso débil", str(ctx.exception))
-        otro.init("Frase-de-paso-del-sistema-1")
+        otro.init("Frase-de-paso-del-sistema-1", ADM)
 
     def test_politica_de_contrasenas(self):
         # rechaza contraseña corta y nombre de usuario con caracteres que no se permiten
@@ -253,7 +254,7 @@ class NegativasCifradoYFirma(Base):
     def test_firma_de_otro_sistema_rechazada(self):
         # un recibo de otro sistema (otra clave de firma) no se acepta
         other = Buzon(tempfile.mkdtemp())
-        other.init(SYS)
+        other.init(SYS, ADM)
         self.assertFalse(other.verify_receipt(self.receipt))
 
     def test_passphrase_del_sistema_incorrecta(self):
@@ -390,8 +391,8 @@ class ClavesPublicasCertificadas(Base):
     def test_certificado_firmado_por_otro_sistema_se_rechaza(self):
         # comprueba que no se acepta un certificado emitido por la clave maestra de otro buzón distinto
         otro = Buzon(tempfile.mkdtemp())
-        otro.init(SYS)
-        otro.register_member("falso", "Clave-larga-ff-9999", SYS)
+        otro.init(SYS, ADM)
+        otro.register_member("falso", "Clave-larga-ff-9999", SYS, ADM)
         cert_ajeno = json.loads(otro.store.users_path.read_text())["falso"]["cert"]
         u = self.usuarios()
         u["ana"]["cert"] = cert_ajeno  
@@ -402,9 +403,43 @@ class ClavesPublicasCertificadas(Base):
     def test_frase_incorrecta_no_crea_el_usuario(self):
         # comprueba que si la frase de paso del sistema falla, no se registra el usuario nuevo
         with self.assertRaises(BuzonError):
-            self.app.register_member("carla", "Clave-larga-cc-9999", "Frase-incorrecta-123")
+            self.app.register_member("carla", "Clave-larga-cc-9999", "Frase-incorrecta-123", ADM)
         self.assertFalse(self.app.auth.user_exists("carla"))
 
+class ContrasenaDeAdministracion(Base):
+    # pruebas que verifican la contraseña de administración
+    def test_el_alta_exige_la_contrasena_de_administracion(self):
+        # comprueba que no se puede registrar un usuario sin la clave correcta de administración
+        with self.assertRaises(BuzonError) as ctx:
+            self.app.register_member("carla", "Clave-larga-cc-9999", SYS, "Admin-incorrecta-1!")
+        self.assertIn("administración incorrecta", str(ctx.exception))
+        self.assertFalse(self.app.auth.user_exists("carla"))
+        self.app.register_member("carla", "Clave-larga-cc-9999", SYS, ADM)
+        self.assertTrue(self.app.auth.user_exists("carla"))
+
+    def test_politica_y_distinta_de_la_frase(self):
+        # verifica que la clave de administración cumpla las reglas y no coincida con la frase del sistema
+        otro = Buzon(tempfile.mkdtemp())
+        with self.assertRaises(BuzonError) as ctx:
+            otro.init(SYS, "corta")
+        self.assertIn("administración débil", str(ctx.exception))
+        with self.assertRaises(BuzonError) as ctx:
+            otro.init(SYS, SYS)
+        self.assertIn("distinta", str(ctx.exception))
+        otro.init(SYS, ADM)
+
+    def test_los_fallos_quedan_en_el_registro(self):
+        # asegura que los intentos fallidos de administración se guarden en el log manteniendo su integridad
+        with self.assertRaises(BuzonError):
+            self.app.register_member("carla", "Clave-larga-cc-9999", SYS, "Admin-incorrecta-1!")
+        self.assertIn("admin_fail", self.app.store.log_path.read_text())
+        self.assertTrue(self.app.log.verify()[0])
+
+    def test_no_se_guarda_en_claro(self):
+        # comprueba que la clave de administración se almacena como hash y nunca en texto plano en system.json
+        datos = self.app.store.system_path.read_text()
+        self.assertIn('"admin"', datos)
+        self.assertNotIn(ADM, datos)
 
 class NegativasLog(Base):
     # manipulaciones del registro de auditoria

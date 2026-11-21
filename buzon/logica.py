@@ -43,18 +43,38 @@ class Buzon:
             self.auth.check_password("", passphrase)
         except BuzonError as exc:
             raise BuzonError(str(exc).replace("contraseña débil", "frase de paso débil")) from exc
+        
+    def check_admin_password(self, password: str, passphrase: str = None):
+        # comprueba que la contraseña de administración cumple las reglas y es distinta de la frase del sistema
+        try:
+            self.auth.check_password("", password)
+        except BuzonError as exc:
+            raise BuzonError(str(exc).replace("contraseña débil", "contraseña de administración débil")) from exc
+        if passphrase is not None and password == passphrase:
+            raise BuzonError("la contraseña de administración debe ser distinta de la frase de paso del sistema")
 
-    def init(self, passphrase: str):
+    def verify_admin(self, admin_password: str):
+        # Comprueba la contraseña de administración
+        record = self._system().get("admin")
+        if record is None:
+            raise BuzonError("este sistema no tiene contraseña de administración: borra la carpeta data y créalo de nuevo")
+        if not cc.verify_password(admin_password, record):
+            self.log.append("admin_fail", {})
+            raise BuzonError("contraseña de administración incorrecta")
+
+    def init(self, passphrase: str, admin_password: str):
         # inicia el sistema por primera vez creando las carpetas, la clave del registro y el par de claves de firma protegido
         if self.store.system_path.exists():
             raise BuzonError("el sistema ya está inicializado")
         self.check_passphrase(passphrase)
+        self.check_admin_password(admin_password, passphrase)
         self.store.init_dirs()
         priv, pub = cc.gen_ed25519()
         self.store.create_bytes(self.store.logkey_path, secrets.token_bytes(32))
         self.store.write_json(self.store.system_path, {
             "v": 1, "sign_pub": cc.b64e(pub),
-            "sign_priv": cc.protect_bytes(priv, passphrase, b"system-sign")})
+            "sign_priv": cc.protect_bytes(priv, passphrase, b"system-sign"),
+            "admin": cc.hash_password(admin_password)})
         self.log.append("system_init")
 
     def _system(self) -> dict:
@@ -71,8 +91,9 @@ class Buzon:
         except cc.CryptoError as exc:
             raise BuzonError("frase de paso del sistema incorrecta") from exc
 
-    def register_member(self, username: str, password: str, passphrase: str, use_totp: bool = True):
+    def register_member(self, username: str, password: str, passphrase: str, admin_password: str, use_totp: bool = True):
         # Da de alta a un miembro nuevo y firma sus claves públicas con la clave del sistema
+        self.verify_admin(admin_password)
         sys_priv = self.unlock_system(passphrase)  # comprueba la frase; BuzonError si es incorrecta
 
         def certificar(user, enc_pub, sign_pub):
