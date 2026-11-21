@@ -175,7 +175,7 @@ class Menu:
                 self.out(f"Error: {exc}. Inténtalo de nuevo.")
         # solo si ese usuario tiene el segundo paso activado
         while True:
-            otp = self.ask("Código del calculador: ").strip() if self.app.auth.has_totp(user) else ""
+            otp = self.ask("Código de la segunda verificacion: ").strip() if self.app.auth.has_totp(user) else ""
             try:
                 self.member = self.app.auth.authenticate(user, pw, otp)
                 break
@@ -231,7 +231,7 @@ class Menu:
         # respuesta a la denuncia elegida
         rid = self._pick()
         seq = self.app.reply(self.member, rid, self.ask("Tu respuesta: "))
-        self.out(f"Respuesta #{seq} guardada (cifrada y firmada).")
+        self.out(f"Respuesta #{seq} guardada.")
 
     def submit(self):
         # pide el texto de la denuncia al usuario, la envía para registrarla y guarda el recibo firmado en la carpeta recibos/.
@@ -242,7 +242,6 @@ class Menu:
         path.write_text(json.dumps(receipt, indent=1), encoding="utf-8")
         self.out("Denuncia registrada y cifrada.")
         self.out(f"  TU CÓDIGO DE SEGUIMIENTO (apúntalo, no se puede recuperar): {code}")
-        self.out(f"  Recibo firmado guardado en: {path}")
 
     def check(self):
         # pide el código de seguimiento al usuario y muestra por pantalla las respuestas descifradas de su denuncia.
@@ -269,5 +268,5 @@ class Menu:
     def verify_log(self):
         # comprueba si el registro de auditoría está intacto y muestra por pantalla el resultado
         ok, n = self.app.log.verify()
-        self.out(f"Registro ÍNTEGRO ({n} entradas, cadena HMAC-SHA256 correcta)." if ok
-                 else f"Registro MANIPULADO: la cadena se rompe en la entrada {n}.")
+        self.out(f"Registro ÍNTEGRO." if ok
+                 else f"Registro MANIPULADO: se han detectado cambios a partir de la línea {n}.")
