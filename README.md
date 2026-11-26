@@ -6,7 +6,6 @@ Criptografía y Seguridad Informática — Grupo 81 (UC3M)
 
 **Autores:** Mario Gómez-Gordo Pérez y Nicolás Prado García
 
----
 
 ## Qué hace
 
@@ -46,7 +45,7 @@ Dentro de la sesión de un miembro: ver denuncias, leer una denuncia, responder 
 
 ## Segunda verificación (opcional)
 
-Al registrar un usuario se puede activar. Al iniciar sesión, después de la contraseña, se pide un código de 6 dígitos que cambia cada 90 segundos y solo sirve una vez. Ese código se obtiene ejecutando: python calculador.py
+Al registrar un usuario se puede activar. Al iniciar sesión, después de la contraseña, se pide un código de 6 dígitos que cambia cada 90 segundos y solo sirve una vez. Ese código se obtiene ejecutando: `python calculador.py`
 
 El calculador pide usuario y contraseña y muestra el código con una cuenta atrás.
 
