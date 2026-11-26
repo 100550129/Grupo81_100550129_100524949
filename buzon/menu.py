@@ -279,7 +279,7 @@ class Menu:
         if not replies:
             self.out("Tu denuncia está registrada. Aún no hay respuestas.")
         for r in replies:
-            self.out(f" [{r['seq']}] {r['author']}: {r['text']}   (cifrado y firma verificados)")
+            self.out(f" [{r['seq']}] {r['author']}: {r['text']}  ")
 
     def verify_receipt(self):
         # muestra la lista de recibos guardados, pide al usuario elegir uno y comprueba si su firma digital es válida
