@@ -1,7 +1,7 @@
 # muestra los codigos de segundo paso de un miembro del comite
 # uso: python calculador.py
 # pide usuario y contrasena
-# qda un codigo y cuanto queda para que cambie. ctrl-c para salir
+# da un codigo y cuanto queda para que cambie. ctrl-c para salir
 
 import getpass
 import json
@@ -11,6 +11,8 @@ import time
 from pathlib import Path
 
 from buzon import cifrado as cc
+from buzon.logica import Buzon
+from buzon.usuarios import AccountLockedError, AuthError
 
 
 class ErrorCalculador(Exception):
@@ -20,6 +22,11 @@ class ErrorCalculador(Exception):
 
 class SinDatos(ErrorCalculador):
     # no existe el fichero de usuarios
+    pass
+
+
+class Bloqueado(ErrorCalculador):
+    # la cuenta esta bloqueada por demasiados intentos fallidos
     pass
 
 
@@ -43,10 +50,15 @@ def cargar_usuario(usuario: str, ruta: Path = None) -> dict:
 
 
 def obtener_secreto(usuario: str, password: str, ruta: Path = None) -> bytes:
-    # autentica la contraseña y descifra el secreto TOTP usando el AAD correspondiente 
+    # Comprueba la contraseña, descifra el secreto TOTP y si falla 5 veces se bloquea el usario
     u = cargar_usuario(usuario, ruta)
-    if not cc.verify_password(password, u["pw"]):
-        raise ErrorCalculador("Contraseña incorrecta")
+    app = Buzon((ruta or ruta_usuarios()).parent)
+    try:
+        app.auth.authenticate(usuario, password, "", solo_contrasena=True)
+    except AccountLockedError as exc:
+        raise Bloqueado(str(exc))
+    except AuthError as exc:
+        raise ErrorCalculador(str(exc))
     try:
         return cc.unprotect_bytes(u["totp"], password, b"totp|" + usuario.encode())
     except cc.CryptoError:
@@ -54,6 +66,7 @@ def obtener_secreto(usuario: str, password: str, ruta: Path = None) -> bytes:
 
 
 def codigo(secreto: bytes, ahora: float = None) -> str:
+    # Calcula el código TOTP 
     return cc.totp_now(secreto, ahora)
 
 
@@ -78,14 +91,17 @@ def main() -> int:
         except ErrorCalculador as exc:
             print(f"Error: {exc}. Inténtalo de nuevo.")
     for _ in range(3):
-        password = getpass.getpass("Contraseña (no se ve al escribir): ")
+        password = getpass.getpass("Contraseña: ")
         try:
             secreto = obtener_secreto(usuario, password)
             break
+        except Bloqueado as exc:
+            print(f"Error: {exc}")
+            return 1
         except ErrorCalculador as exc:
             print(f"Error: {exc}. Inténtalo de nuevo.")
     else:
-        print("Demasiados intentos.")
+        print("Demasiados intentos fallidos, cuenta bloqueada 5 minutos..")
         return 1
     print(f"Código de segundo paso de {usuario} (cada código dura {cc.TOTP_PASO} s). Ctrl+C para salir:")
     try:

@@ -140,7 +140,7 @@ class AuthService:
             self.log.append("login_fail", {"user": username, "motivo": motivo})
             if locked:
                 self.log.append("account_locked", {"user": username})
-                raise AccountLockedError("Demasiados intentos fallidos, cuenta bloqueada 5 minutos")
+                raise AccountLockedError("Demasiados intentos fallidos, cuenta bloqueada 5 minutos.")
             raise AuthError(mensaje)
 
         if not cc.verify_password(password, u["pw"]):
