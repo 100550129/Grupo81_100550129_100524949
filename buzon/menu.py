@@ -57,7 +57,7 @@ class Menu:
             return a
 
     def _pedir_admin(self):
-        # Pide la contraseña de administración 
+        # Pide la contraseña de administración
         for _ in range(3):
             a = self.ask_secret("Contraseña de administración: ")
             try:
@@ -65,6 +65,8 @@ class Menu:
                 return a
             except BuzonError as exc:
                 self.out(f"Error: {exc}.")
+                if "bloqueado" in str(exc):
+                    return None
         self.out("Demasiados intentos: alta cancelada.")
         return None
     
@@ -147,6 +149,10 @@ class Menu:
 
     def register(self):
         # se valida el usuario hasta que sea correcto, un enter vacío cancela
+        import time
+        if int(time.time()) < self.app._system().get("admin_locked_until", 0):
+            self.out("Error: registro bloqueado temporalmente por demasiados intentos fallidos.")
+            return
         while True:
             user = self.ask("Nuevo usuario (sin mayúsculas y sin espacios). Pulsa enter para cancelar: ").strip()
             if not user:

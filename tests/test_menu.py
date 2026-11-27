@@ -72,7 +72,7 @@ class TestMenu(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("Hay fraude en compras", text)
         self.assertIn("Recibido", text)
-        self.assertIn("verificados", text)
+        self.assertIn("Registro ÍNTEGRO.", text)
         self.assertIn("ÍNTEGRO", text)
 
     def test_errores_no_cierran_el_menu(self):

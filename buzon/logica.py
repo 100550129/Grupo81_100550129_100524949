@@ -16,6 +16,8 @@ MAX_TEXT = 10_000
 # el mismo aviso para un código que no existe, para no dar pistas
 NOT_FOUND = "Código de seguimiento no válido"
 
+MAX_ADMIN_FAILS, ADMIN_LOCK_SECONDS = 3, 300
+
 
 def _check_text(text: str) -> str:
     # quita espacios y comprueba longitud, devuelve el texto limpio
@@ -53,14 +55,34 @@ class Buzon:
         if passphrase is not None and password == passphrase:
             raise BuzonError("la contraseña de administración debe ser distinta de la frase de paso del sistema")
 
-    def verify_admin(self, admin_password: str):
-        # Comprueba la contraseña de administración
-        record = self._system().get("admin")
+    def verify_admin(self, admin_password: str, now: float = None):
+        # Comprueba la contraseña de administración 
+        ahora = int(time.time() if now is None else now)
+        sys_data = self._system()
+        record = sys_data.get("admin")
         if record is None:
             raise BuzonError("este sistema no tiene contraseña de administración: borra la carpeta data y créalo de nuevo")
+
+        if ahora < sys_data.get("admin_locked_until", 0):
+            self.log.append("admin_blocked", {})
+            raise BuzonError("registro bloqueado temporalmente por demasiados intentos fallidos")
+
         if not cc.verify_password(admin_password, record):
+            sys_data["admin_failed"] = sys_data.get("admin_failed", 0) + 1
+            bloqueado = sys_data["admin_failed"] >= MAX_ADMIN_FAILS
+            if bloqueado:
+                sys_data["admin_locked_until"] = ahora + ADMIN_LOCK_SECONDS
+                sys_data["admin_failed"] = 0
+            self.store.write_json(self.store.system_path, sys_data)
             self.log.append("admin_fail", {})
+            if bloqueado:
+                self.log.append("admin_locked", {})
+                raise BuzonError("Demasiados intentos fallidos: registro bloqueado 5 minutos")
             raise BuzonError("contraseña de administración incorrecta")
+
+        if sys_data.get("admin_failed", 0) != 0:
+            sys_data["admin_failed"] = 0
+            self.store.write_json(self.store.system_path, sys_data)
 
     def init(self, passphrase: str, admin_password: str):
         # inicia el sistema por primera vez creando las carpetas, la clave del registro y el par de claves de firma protegido
@@ -74,7 +96,8 @@ class Buzon:
         self.store.write_json(self.store.system_path, {
             "v": 1, "sign_pub": cc.b64e(pub),
             "sign_priv": cc.protect_bytes(priv, passphrase, b"system-sign"),
-            "admin": cc.hash_password(admin_password)})
+            "admin": cc.hash_password(admin_password),
+            "admin_failed": 0, "admin_locked_until": 0})
         self.log.append("system_init")
 
     def _system(self) -> dict:
