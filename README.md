@@ -45,7 +45,7 @@ Dentro de la sesión de un miembro: ver denuncias, leer una denuncia, responder 
 
 ## Segunda verificación (opcional)
 
-Al registrar un usuario se puede activar. Al iniciar sesión, después de la contraseña, se pide un código de 6 dígitos que cambia cada 90 segundos y solo sirve una vez. Ese código se obtiene ejecutando: `python calculador.py`
+Al registrar un usuario se puede activar. Al iniciar sesión, después de la contraseña, se pide un código de 6 dígitos que cambia cada 90 segundos y solo sirve una vez. Ese código se obtiene ejecutando: ```python calculador.py```
 
 El calculador pide usuario y contraseña y muestra el código con una cuenta atrás.
 
@@ -78,7 +78,7 @@ La primera vez, el programa pide crear la frase de paso del sistema y la contras
 python -m unittest discover -s tests
 ```
 
-Incluye pruebas positivas y negativas (datos manipulados, firmas alteradas, contraseñas incorrectas, códigos repetidos...). Tardan un par de minutos. En Windows se omite una prueba, la de los permisos de ficheros, que solo aplica en Linux y macOS.
+Incluye pruebas positivas y negativas (datos manipulados, firmas alteradas, contraseñas incorrectas, códigos repetidos...). Tardan un par de minutos. En Windows se omite una prueba, la de los permisos de ficheros, que solo se prueba en Linux y macOS.
 
 ## Estructura del proyecto
 
@@ -99,3 +99,4 @@ buzon_proyecto/
 ├── data/                # Usuarios, claves protegidas, denuncias cifradas y log de auditoría
 ├── recibos/             # Recibos firmados generados al enviar denuncias
 └── requirements.txt     # Dependencias del proyecto
+```

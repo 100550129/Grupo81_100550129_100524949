@@ -101,7 +101,7 @@ def main() -> int:
         except ErrorCalculador as exc:
             print(f"Error: {exc}. Inténtalo de nuevo.")
     else:
-        print("Demasiados intentos fallidos, cuenta bloqueada 5 minutos..")
+        print("Demasiados intentos. Tras 5 fallos seguidos, la cuenta se bloquea 5 minutos.")
         return 1
     print(f"Código de segundo paso de {usuario} (cada código dura {cc.TOTP_PASO} s). Ctrl+C para salir:")
     try:
