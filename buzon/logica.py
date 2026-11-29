@@ -144,7 +144,6 @@ class Buzon:
     def submit(self, text: str, passphrase: str):
         # crea una denuncia cifrada para todos los miembros registrados y devuelve el código de seguimiento y el recibo firmado.
         text = _check_text(text)
-        text = _check_text(text)
         sys_priv = self.unlock_system(passphrase)
         members = self._members()
         if not members:

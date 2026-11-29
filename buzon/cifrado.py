@@ -233,11 +233,23 @@ def totp_now(secret: bytes, now: float = None, paso: int = TOTP_PASO) -> str:
     return _hotp(secret, int((time.time() if now is None else now) // paso))
 
 
-def verify_totp(secret: bytes, code: str, now: float = None, window: int = 0, paso: int = TOTP_PASO):
-    # comprueba si el código TOTP es válido en el intervalo actual  y devuelve el contador
+def verify_totp(secret: bytes, code: str, now: float = None,
+                window: int = 0, paso: int = TOTP_PASO):
+
+    # comprueba que el código contiene exactamente 6 dígitos ASCII
+    if not isinstance(code, str) or len(code) != 6:
+        return None
+
+    if not code.isascii() or not code.isdigit():
+        return None
+
+    # comprueba si el código TOTP es válido en el intervalo actual
+    # y devuelve el contador
     base = int((time.time() if now is None else now) // paso)
     found = None
+
     for c in range(base - window, base + window + 1):
-        if hmac.compare_digest(_hotp(secret, c), str(code)):
+        if hmac.compare_digest(_hotp(secret, c), code):
             found = c
+
     return found

@@ -2,6 +2,7 @@
 
 import json
 import time
+import os
 
 from . import cifrado as cc
 
@@ -31,7 +32,10 @@ class AuditLog:
         prev = json.loads(lines[-1])["mac"] if lines else GENESIS
         entry = {"ts": int(time.time()), "event": event, "detail": detail or {}, "prev": prev}
         entry["mac"] = cc.hmac_tag(self._key(), cc.canon(entry))
-        with open(self.store.log_path, "a", encoding="utf-8") as fh:
+        fd = os.open(self.store.log_path,
+                     os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+
+        with os.fdopen(fd, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(entry, sort_keys=True) + "\n")
 
     def verify(self):

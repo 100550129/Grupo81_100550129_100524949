@@ -69,7 +69,7 @@ class AuthService:
 
     def check_username(self, username: str):
         # valida que el nombre de usuario cumpla el formato permitido y que no esté repetido
-        if not USER_RE.match(username or ""):
+        if not isinstance(username, str) or not USER_RE.fullmatch(username or ""):
             raise BuzonError("usuario inválido (3-32 caracteres: solo minúsculas y sin espacios)")
         if username in self._users():
             raise BuzonError("el usuario ya existe")

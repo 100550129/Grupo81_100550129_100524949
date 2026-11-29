@@ -273,9 +273,9 @@ class Menu:
         # pide el texto de la denuncia al usuario, la envía para registrarla y guarda el recibo firmado en la carpeta recibos/.
         text = self.ask("Escribe tu denuncia: ")
         code, receipt = self.app.submit(text, self.passphrase)
-        Path("recibos").mkdir(exist_ok=True)
+        Path("recibos").mkdir(mode=0o700, exist_ok=True)
         path = Path("recibos") / f"recibo_{receipt['id']}.json"
-        path.write_text(json.dumps(receipt, indent=1), encoding="utf-8")
+        self.app.store.write_json(path, receipt)
         self.out("Denuncia registrada y cifrada.")
         self.out(f"  TU CÓDIGO DE SEGUIMIENTO (apúntalo, no se puede recuperar): {code}")
 
